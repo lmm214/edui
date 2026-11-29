@@ -19,7 +19,7 @@
   --paper-ui: #fff;
   --mat: #eef2f6;
   --edge: clamp(14px, 1.5vw, 28px);
-  --rail-width: 92px;
+  --rail-width: 64px;
   --top-edge: max(var(--edge), env(safe-area-inset-top));
   --bottom-edge: max(var(--edge), env(safe-area-inset-bottom));
   --left-edge: max(var(--edge), env(safe-area-inset-left));
@@ -66,7 +66,6 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-#zoom-slider:focus-visible,
 #paper [role="button"]:focus-visible {
   outline: 3px solid #7394f3;
   outline-offset: 2px;
@@ -120,10 +119,9 @@ p {
   position: absolute;
   z-index: 2;
   top: var(--top-edge);
-  left: max(var(--left-edge), var(--title-left, 0px));
+  left: var(--left-edge);
   pointer-events: none;
 }
-body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { visibility: hidden; }
 #activity-mode {
   display: inline-flex;
   gap: 3px;
@@ -143,9 +141,9 @@ body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { v
 .dock-items {
   position: absolute;
   z-index: 2;
-  top: calc(var(--top-edge) + (100% - var(--top-edge) - var(--bottom-edge)) * var(--dock-position, .5));
+  top: 50%;
   right: var(--right-edge);
-  transform: translateY(calc(-100% * var(--dock-position, .5)));
+  transform: translateY(-50%);
   max-height: calc(100% - var(--top-edge) - var(--bottom-edge));
   overflow-y: auto;
   display: grid;
@@ -172,23 +170,22 @@ body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { v
   touch-action: manipulation;
 }
 .dock-button .ico { width: 20px; height: 20px; }
-.dock-button:hover:not(:disabled), #center-view:hover { color: var(--deep); background: #f0f4fa; }
+.dock-button:hover:not(:disabled), .zoom-controls button:hover:not(:disabled) { color: var(--deep); background: #f0f4fa; }
 .paper-shapes { display: grid; gap: 3px; }
 .paper-shapes .dock-button[aria-pressed="true"] { color: #fff; background: var(--blue); }
 .zoom-controls {
   position: absolute;
   z-index: 2;
   right: var(--right-edge);
-  bottom: calc(var(--bottom-edge) + var(--zoom-raise, 0px));
+  bottom: var(--bottom-edge);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 4px 3px 10px;
+  gap: 2px;
+  padding: 3px;
 }
-#zoom-value { width: 4ch; text-align: right; color: var(--sub); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#zoom-slider { width: clamp(68px, 9vw, 98px); height: 34px; margin: 0; accent-color: var(--blue); cursor: pointer; touch-action: none; }
-#center-view { min-height: 34px; padding: 0 7px; gap: 4px; border-radius: 9px; font-size: 13px; color: var(--sub); }
-#center-view .ico { width: 17px; height: 17px; }
+#zoom-value { width: 5ch; text-align: center; color: var(--sub); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.zoom-controls button { min-width: 34px; min-height: 34px; border-radius: 9px; font-size: 19px; color: var(--sub); }
+#reset-view { font-size: 13px; padding-inline: 8px; }
 .paper-shapes svg { width: 25px; height: 22px; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-width: 1.6; }
 .paper-shapes .mini-fold { stroke-dasharray: 2 2; stroke-width: 1; }
 
@@ -216,7 +213,7 @@ body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { v
 .arrow-hit { fill: none; stroke: transparent; stroke-width: 22px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: grab; }
 #diagram.dragging .arrow-hit { cursor: grabbing; }
 @media (max-width: 740px) {
-  :root { --edge: 8px; --rail-width: 80px; }
+  :root { --edge: 8px; --rail-width: 56px; }
   #activity-mode button { padding-inline: 7px; font-size: 13px; min-height: 32px; }
   .dock-items { padding: 3px; }
   .dock-button { min-height: 45px; }
@@ -226,13 +223,13 @@ body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { v
   .dock-button { min-height: 37px; padding-block: 3px; gap: 2px; }
   .dock-button .ico, .paper-shapes svg { height: 16px; }
   .zoom-controls { padding-block: 1px; }
-  #center-view, #zoom-slider { min-height: 28px; height: 28px; }
+  .zoom-controls button { min-height: 28px; }
 }
 
 .edit-tools {
   position: absolute;
   z-index: 3;
-  inset: var(--top-edge) max(var(--right-edge), var(--edit-right, 0px)) auto auto;
+  inset: var(--top-edge) var(--right-edge) auto auto;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -306,6 +303,7 @@ body.tearing #diagram.dragging [data-corner] { cursor: grabbing; }
         <title id="diagram-title">三角形撕角示意图</title>
         <desc id="diagram-description"></desc>
         <defs>
+          <clipPath id="paper-window" clipPathUnits="userSpaceOnUse"><rect id="paper-window-rect"/></clipPath>
           <pattern id="paper-stock" width="768" height="768" patternUnits="userSpaceOnUse">
             <rect width="768" height="768" fill="#f4705e"/>
             <image id="paper-fibers" width="768" height="768"/>
@@ -324,12 +322,14 @@ body.tearing #diagram.dragging [data-corner] { cursor: grabbing; }
             <path d="M0 0 10 5 0 10 2.5 5Z" fill="#802c31"/>
           </marker>
         </defs>
-        <g id="paper" filter="url(#paper-shadow)"></g>
-        <g id="guides" aria-hidden="true"></g>
-        <g id="tear-scene">
-          <g id="tear-pieces"></g>
-          <g id="tear-handle"></g>
-          <path id="tear-stroke" pointer-events="none"/>
+        <g clip-path="url(#paper-window)">
+          <g id="paper" filter="url(#paper-shadow)"></g>
+          <g id="guides" aria-hidden="true"></g>
+          <g id="tear-scene">
+            <g id="tear-pieces"></g>
+            <g id="tear-handle"></g>
+            <path id="tear-stroke" pointer-events="none"/>
+          </g>
         </g>
         <g id="vertex-editor" visibility="hidden">
           <polygon id="draft-paper" fill="url(#paper-stock)" filter="url(#paper-shadow)"/>
@@ -354,11 +354,10 @@ body.tearing #diagram.dragging [data-corner] { cursor: grabbing; }
       </button>
     </aside>
     <div class="zoom-controls floating" role="group" aria-label="纸张视图">
-      <output id="zoom-value" for="zoom-slider" aria-hidden="true">75%</output>
-      <input id="zoom-slider" type="range" min="50" max="200" value="75" aria-label="缩放比例" aria-controls="diagram">
-      <button id="center-view" type="button" aria-controls="diagram" title="居中显示">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3"/></svg>居中
-      </button>
+      <button id="zoom-out" type="button" aria-label="缩小" aria-controls="diagram">−</button>
+      <output id="zoom-value" aria-label="缩放比例">55%</output>
+      <button id="zoom-in" type="button" aria-label="放大" aria-controls="diagram">+</button>
+      <button id="reset-view" type="button" aria-controls="diagram" title="复原缩放并居中">复原</button>
     </div>
     <div class="sr-only" id="status" role="status"></div>
     <div id="tear-hint" role="status" hidden></div>
@@ -367,7 +366,7 @@ body.tearing #diagram.dragging [data-corner] { cursor: grabbing; }
 'use strict';
 
 // 裂口两侧共享同一串采样点，纸角保留原三角形的顶点和边。
-function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
+function createTearActivity({ diagram, element, drawAngle, unit, coords, boundsOf, availablePaperFrame }) {
   const layer = document.getElementById('tear-pieces');
   const handle = document.getElementById('tear-handle');
   const stroke = document.getElementById('tear-stroke');
@@ -480,6 +479,19 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     });
   }
 
+  function keepOnDesk(piece) {
+    const frame = availablePaperFrame(12), m = diagram.getScreenCTM();
+    const box = boundsOf(worldPoints(piece)), tip = pivot(piece);
+    function correction(start, end, low, high, corner) {
+      const a = low - start, b = high - end;
+      if (a <= b) return Math.max(a, Math.min(b, 0));
+      // 大纸片可平移查看两端，同时让用于旋转和拼接的顶点触手可及。
+      return Math.max(b, low - corner, Math.min(a, high - corner, 0));
+    }
+    piece.x += correction(box.left, box.right, (frame.left-m.e)/m.a, (frame.right-m.e)/m.a, tip.x);
+    piece.y += correction(box.top, box.bottom, (frame.top-m.f)/m.d, (frame.bottom-m.f)/m.d, tip.y);
+  }
+
   function sector(piece) {
     const i = vertices.indexOf(piece.corners[0]), tip = vertices[i];
     const direction = q => Math.atan2(q.y-tip.y,q.x-tip.x) + piece.angle;
@@ -516,10 +528,13 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     const p = pivot(selected), wedge = sector(selected);
     const dir = wedge.start + wedge.span/2, m = diagram.getScreenCTM();
     const center = new DOMPoint(p.x,p.y).matrixTransform(m);
-    // 顶点靠近边缘时，将圆柄放到屏内，始终绕真正的顶点转动。
+    const room = availablePaperFrame(28);
     const offsets = [Math.PI,Math.PI/2,-Math.PI/2,0].map(a => ({x:42*Math.cos(dir+a),y:42*Math.sin(dir+a)}));
-    const offset = offsets.find(v => center.x+v.x>16 && center.x+v.x<diagram.clientWidth-16 &&
-      center.y+v.y>16 && center.y+v.y<diagram.clientHeight-16) || offsets[0];
+    const offset = offsets.find(v => center.x+v.x >= room.left && center.x+v.x <= room.right &&
+      center.y+v.y >= room.top && center.y+v.y <= room.bottom) || {
+        x: Math.max(room.left, Math.min(room.right,center.x+offsets[0].x))-center.x,
+        y: Math.max(room.top, Math.min(room.bottom,center.y+offsets[0].y))-center.y
+      };
     handle.setAttribute('transform','translate('+coords(p)+') scale('+1/m.a+')');
     element(handle,'path',{d:'M0 0 L'+coords(offset),class:'turn-stem'});
     element(handle,'circle',{r:3,class:'turn-pivot'});
@@ -582,6 +597,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     const from = {x:tips.reduce((s,p)=>s+p.x,0)/tips.length,y:tips.reduce((s,p)=>s+p.y,0)/tips.length};
     const dir = unit(from,loose.corners[0]);
     loose.x = dir.x*9/scale(); loose.y=dir.y*9/scale();
+    keepOnDesk(loose);
     selected = loose;
     render();
   }
@@ -591,7 +607,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     const others = pieces.filter(p => p!==piece && p.corners.length===1);
     const close = others.filter(p=>distance(pivot(p),tip)*scale()<=20).sort((a,b)=>distance(pivot(a),tip)-distance(pivot(b),tip));
     if (!close.length) return;
-    const target = pivot(close[0]);
+    const target = pivot(close[0]), previous = { x:piece.x, y:piece.y, angle:piece.angle };
     piece.x = target.x-piece.corners[0].x; piece.y = target.y-piece.corners[0].y;
     const wedge = sector(piece);
     const neighbors = close.filter(p=>distance(pivot(p),target)<.01).map(sector);
@@ -605,6 +621,8 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
       });
       if (!overlaps) {piece.angle+=turn;break;}
     }
+    keepOnDesk(piece);
+    if (distance(pivot(piece),target)>EPS) Object.assign(piece,previous);
   }
 
   function begin(event) {
@@ -613,7 +631,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     const hit = document.elementFromPoint(event.clientX,event.clientY) || event.target;
     if (hit.closest('[data-turn]') && selected) {
       const tip = pivot(selected);
-      gesture = {kind:'turn',piece:selected,start:Math.atan2(p.y-tip.y,p.x-tip.x),angle:selected.angle};
+      gesture = {kind:'turn',piece:selected,tip,start:Math.atan2(p.y-tip.y,p.x-tip.x),angle:selected.angle,x:selected.x,y:selected.y};
     } else {
       const node = hit.closest('[data-corner]');
       const piece = pieces.find(q=>q.node===node) || [...pieces].reverse().find(q=>q.corners.length===1 && inside(p,worldPoints(q)));
@@ -646,13 +664,14 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     }
     const p = location(event);
     if (g.kind==='turn') {
-      const tip = pivot(g.piece);
-      g.piece.angle = g.angle + signed(Math.atan2(p.y-tip.y,p.x-tip.x)-g.start);
+      g.piece.x = g.x;
+      g.piece.y = g.y;
+      g.piece.angle = g.angle + signed(Math.atan2(p.y-g.tip.y,p.x-g.tip.x)-g.start);
     } else {
-      const box = diagram.viewBox.baseVal, pad=4/scale(), tip=g.piece.corners[0];
-      g.piece.x = Math.max(box.x+pad-tip.x,Math.min(box.x+box.width-pad-tip.x,g.x+p.x-g.start.x));
-      g.piece.y = Math.max(box.y+pad-tip.y,Math.min(box.y+box.height-pad-tip.y,g.y+p.y-g.start.y));
+      g.piece.x = g.x+p.x-g.start.x;
+      g.piece.y = g.y+p.y-g.start.y;
     }
+    keepOnDesk(g.piece);
     positionPiece(g.piece);
     updateHandle();
   }
@@ -668,8 +687,10 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
       return;
     }
     if (event) snap(g.piece);
-    else if (g.kind==='turn') g.piece.angle=g.angle;
-    else {g.piece.x=g.x;g.piece.y=g.y;}
+    else {
+      g.piece.x=g.x; g.piece.y=g.y;
+      if (g.kind==='turn') g.piece.angle=g.angle;
+    }
     positionPiece(g.piece);
     if (assembled()) selected=null;
     updateHandle();
@@ -688,6 +709,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     else if (key==='Enter') snap(piece);
     else return;
     event.preventDefault();
+    keepOnDesk(piece);
     select(piece);
     piece.node.focus({preventScroll:true});
     positionPiece(piece);
@@ -696,8 +718,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
 
   return { reset, begin, move, end, updateHandle, feedback,
     changed: () => pieces.length>1,
-    points: () => pieces.flatMap(worldPoints),
-    marks: () => [...layer.querySelectorAll('.angle-number'),...handle.querySelectorAll('.turn-knob,.turn-pivot')]
+    points: () => pieces.flatMap(worldPoints)
   };
 }
 </script>
@@ -727,7 +748,8 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
   const editTools = document.querySelector('.edit-tools');
   const editHint = byId('edit-hint');
   const handles = byId('vertex-handles');
-  const zoomSlider = byId('zoom-slider');
+  const zoomOut = byId('zoom-out'), zoomIn = byId('zoom-in');
+  const defaultZoom = 55, maxZoom = 200;
   const zoomControls = document.querySelector('.zoom-controls');
   const shapeButtons = document.querySelectorAll('[data-shape]');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -736,7 +758,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
   let midpoints, perimeter, viewCenter, unfoldedCenter, topFlap, activeKey, fixedCorner;
   let customShape, editor;
   let tearing = document.body.classList.contains('tearing'), tearShape, savedFolds = [];
-  let zoomPercent = zoomSlider.valueAsNumber;
+  let zoomPercent = defaultZoom, minZoom = 50, autoView = true;
 
   function element(parent, name, attributes = {}, content) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -751,8 +773,8 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
   const middle = (a, b) => point((a.x + b.x) / 2, (a.y + b.y) / 2);
   const centerOf = bounds => point((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
   const clamp = (value) => Math.min(1, Math.max(0, value));
-  const tear = createTearActivity({ diagram, element, drawAngle, unit, coords });
-
+  const tear = createTearActivity({ diagram, element, drawAngle, unit, coords, boundsOf, availablePaperFrame });
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
   // 沿用原工作台的固定种子、明暗颗粒和短纤维，让整张纸共用一幅纹理。
   function preparePaperStock(fibers, red, green, blue) {
     if (fibers.hasAttribute('href')) return;
@@ -806,7 +828,7 @@ function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
     });
     return radius;
   }
-const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
+
   // 圆弧、角标和纸片使用同一折轴，避免角标在翻面后落到相邻角内。
   function drawAngle(face, layer, number, tip, a, b, radius) {
     const u = unit(tip, a);
@@ -879,7 +901,6 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     drag = null;
     if (pointer != null && diagram.hasPointerCapture(pointer)) diagram.releasePointerCapture(pointer);
     diagram.classList.remove('dragging');
-    document.body.classList.remove('moving-paper');
   }
 
   function verticesOf(shape) {
@@ -909,11 +930,10 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     return { left, right, top, base, fixed, target };
   }
 
-  function choose(key, percent = zoomPercent, resume = false) {
+  function choose(key, { fit = false, resume = false } = {}) {
     cancelAnimationFrame(frame);
     releaseDrag();
     movingFlap = null;
-    zoomPercent = percent;
     activeKey = key;
     const nextShape = key === 'custom' ? customShape : presets[key];
     if (nextShape !== preset || (!resume && tearing)) tearShape = null;
@@ -932,7 +952,7 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
       if (tearShape !== preset) tear.reset(vertices);
       tearShape = preset;
       updateControls();
-      updateView();
+      updateView(true, fit);
       return;
     }
 
@@ -973,7 +993,7 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     for (const flap of flaps) if (savedFolds.includes(flap.number)) flap.amount = 1;
     updateControls();
     draw();
-    updateView();
+    updateView(true, fit);
   }
 
   function updateControls() {
@@ -1077,7 +1097,41 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     return Math.max(Math.min(first, last), Math.min(Math.max(first, last), value));
   }
 
-  function updateView(constrainCenter = true) {
+  // 扣除当前可见控件占用的边带，再给纸边或编辑手柄留出空隙。
+  function availablePaperFrame(gap) {
+    const width = diagram.clientWidth, height = diagram.clientHeight;
+    const padding = gap ?? Math.max(editor ? 32 : 20, Math.min(72, Math.min(width, height) * .07));
+    const frame = { left: padding, right: width - padding, top: padding, bottom: height - padding };
+    for (const control of [title, editTools]) {
+      if (getComputedStyle(control).visibility === 'hidden') continue;
+      frame.top = Math.max(frame.top, control.getBoundingClientRect().bottom + padding);
+    }
+    const rail = toolbar.getBoundingClientRect();
+    if (rail.width) frame.right = Math.min(frame.right, rail.left - padding);
+    for (const control of [zoomControls, byId('tear-hint')]) {
+      const box = control.getBoundingClientRect();
+      if (box.height) frame.bottom = Math.min(frame.bottom, box.top - padding);
+    }
+    return frame;
+  }
+
+  function fitPaper(bounds, frame) {
+    return Math.min(Math.max(1, frame.right - frame.left) / (bounds.right - bounds.left || 1),
+                    Math.max(1, frame.bottom - frame.top) / (bounds.bottom - bounds.top || 1));
+  }
+
+  function framedCenter(bounds, frame, scale) {
+    const subject = centerOf(bounds), area = centerOf(frame);
+    return point(subject.x + (diagram.clientWidth / 2 - area.x) / scale,
+                 subject.y + (diagram.clientHeight / 2 - area.y) / scale);
+  }
+
+  function writeViewBox(center, scale) {
+    const w = diagram.clientWidth / scale, h = diagram.clientHeight / scale;
+    diagram.setAttribute('viewBox', [center.x - w / 2, center.y - h / 2, w, h].join(' '));
+  }
+
+  function updateView(constrainCenter = true, fit = false) {
     const width = diagram.clientWidth, height = diagram.clientHeight;
     if (!width || !height) return;
     const margin = Math.min(16, Math.min(width, height) * .022);
@@ -1085,98 +1139,53 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     // 围绕纸张本身居中，同时给偏在一侧的中点文字留足空间。
     const halfWidth = Math.max(unfoldedCenter.x - full.left, full.right - unfoldedCenter.x);
     const halfHeight = Math.max(unfoldedCenter.y - full.top, full.bottom - unfoldedCenter.y);
-    const scale = Math.min((width / 2 - margin) / halfWidth, (height / 2 - margin) / halfHeight) * zoomPercent / 100;
-    if (constrainCenter) {
-      const bounds = paperBounds();
+    const baseScale = Math.min((width / 2 - margin) / halfWidth, (height / 2 - margin) / halfHeight);
+    let scale = baseScale * zoomPercent / 100;
+    const bounds = paperBounds();
+    const workspace = availablePaperFrame(8);
+    if (fit) {
+      const frame = availablePaperFrame();
+      // 切回已经折好或撕开的纸时，既照顾展开尺寸，也包含所有当前纸片。
+      autoView = true;
+      scale = Math.min(baseScale * defaultZoom / 100, fitPaper(full, frame), fitPaper(bounds, frame));
+      zoomPercent = 100 * scale / baseScale;
+      minZoom = Math.max(1, Math.min(50, Math.floor(zoomPercent)));
+      viewCenter = framedCenter(bounds, frame, scale);
+    } else if (constrainCenter) {
+      const area = centerOf(workspace);
+      const dx = (area.x - width / 2) / scale, dy = (area.y - height / 2) / scale;
       viewCenter = point(
-        boundedCenter(viewCenter.x, bounds.left, bounds.right, (width / 2 - margin) / scale),
-        boundedCenter(viewCenter.y, bounds.top, bounds.bottom, (height / 2 - margin) / scale)
+        boundedCenter(viewCenter.x + dx, bounds.left, bounds.right, (workspace.right - workspace.left) / (2 * scale)) - dx,
+        boundedCenter(viewCenter.y + dy, bounds.top, bounds.bottom, (workspace.bottom - workspace.top) / (2 * scale)) - dy
       );
     }
-    diagram.setAttribute('viewBox', [
-      viewCenter.x - width / (2 * scale), viewCenter.y - height / (2 * scale), width / scale, height / scale
-    ].join(' '));
+    writeViewBox(viewCenter, scale);
+    // 手动放大超过可用区域时，只在工作区内绘纸，整张画布仍可接收拖动。
+    const box = diagram.viewBox.baseVal, clip = byId('paper-window-rect');
+    clip.setAttribute('x', box.x + workspace.left / scale);
+    clip.setAttribute('y', box.y + workspace.top / scale);
+    clip.setAttribute('width', Math.max(1, workspace.right - workspace.left) / scale);
+    clip.setAttribute('height', Math.max(1, workspace.bottom - workspace.top) / scale);
     updateZoomDisplay();
     if (tearing) tear.updateHandle();
-    if (!drag) placeOverlays();
   }
 
   function updateZoomDisplay() {
     const percent = Math.round(zoomPercent);
-    zoomSlider.value = percent;
-    zoomSlider.setAttribute('aria-valuetext', percent + '%');
+    zoomOut.disabled = zoomPercent <= minZoom + .001;
+    zoomIn.disabled = zoomPercent >= maxZoom - .001;
     byId('zoom-value').value = percent + '%';
-  }
-
-  // 优先使用左上标题和右侧居中工具栏；若与纸角或提示重叠，沿对应的屏边就近避开。
-  function clearPosition(preferred, min, max, size, intervals) {
-    const candidates = [preferred, min, max];
-    for (const [start, end] of intervals) candidates.push(start - size, end);
-    let best = preferred, leastOverlap = Infinity;
-    for (const candidate of candidates) {
-      const pos = Math.max(min, Math.min(max, candidate));
-      const overlap = intervals.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(pos + size, b) - Math.max(pos, a)), 0);
-      if (overlap < leastOverlap || (overlap === leastOverlap && Math.abs(pos - preferred) < Math.abs(best - preferred))) {
-        best = pos;
-        leastOverlap = overlap;
-      }
-    }
-    return best;
-  }
-
-  function placeOverlays() {
-    if (editor) return;
-    const marks = tearing ? tear.marks() : flaps.flatMap(flap => [flap.face.querySelector('circle'), flap.label, flap.arrow]);
-    if (!tearing && fixedAngle && Number(fixedAngle.getAttribute('opacity')) > 0) marks.push(fixedAngle);
-    if (!tearing && Number(midpoints.getAttribute('opacity')) > 0) marks.push(...midpoints.children);
-    const boxes = marks.map(node => {
-      const box = node.getBoundingClientRect();
-      // 纸角的透明圆仅扩大点击区域，避让时按实际可见的顶点计算。
-      if (node.tagName === 'circle' && node.getAttribute('fill') === 'transparent') {
-        return new DOMRect(box.x + box.width / 2 - 2, box.y + box.height / 2 - 2, 4, 4);
-      }
-      return box;
-    }).filter(box => box.width && box.height);
-    const rail = toolbar.getBoundingClientRect(), heading = title.getBoundingClientRect();
-    const width = diagram.clientWidth, height = diagram.clientHeight;
-    const edge = Math.max(4, width - rail.right);
-    const editBox = editTools.getBoundingClientRect();
-    const topMarks = boxes.filter(b => b.bottom >= editBox.top - 4 && b.top <= editBox.bottom + 4)
-      .map(b => [b.left - 4, b.right + 4]);
-    const farRight = width - edge - editBox.width;
-    const editLeft = clearPosition(farRight, edge, farRight, editBox.width, topMarks);
-    editTools.style.setProperty('--edit-right', (width - editLeft - editBox.width) + 'px');
-    boxes.push(editTools.getBoundingClientRect());
-    // 拖滑块期间固定工具条的位置，松手后再避开纸角。
-    if (!zoomSlider.matches(':active')) {
-      const bar = zoomControls.getBoundingClientRect();
-      const preferred = bar.top + (parseFloat(zoomControls.style.getPropertyValue('--zoom-raise')) || 0);
-      const bottomMarks = boxes.filter(b => b.right >= bar.left - 4 && b.left <= bar.right + 4)
-        .map(b => [b.top - 4, b.bottom + 4]);
-      const position = clearPosition(preferred, height / 2, preferred, bar.height, bottomMarks);
-      zoomControls.style.setProperty('--zoom-raise', (preferred - position) + 'px');
-    }
-    boxes.push(zoomControls.getBoundingClientRect());
-    const vertical = boxes.filter(b => b.right >= rail.left - 6 && b.left <= rail.right + 6)
-      .map(b => [b.top - 6, b.bottom + 6]);
-    const top = clearPosition((height - rail.height) / 2, edge, height - edge - rail.height, rail.height, vertical);
-    const travel = height - 2 * edge - rail.height;
-    toolbar.style.setProperty('--dock-position', travel > 0 ? clamp((top - edge) / travel) : .5);
-    const horizontal = boxes.filter(b => b.bottom >= heading.top - 4 && b.top <= heading.bottom + 4)
-      .map(b => [b.left - 4, b.right + 4]);
-    if (top <= heading.bottom + 4) horizontal.push([rail.left - 4, rail.right + 4]);
-    const left = clearPosition(edge, edge, width - edge - heading.width, heading.width, horizontal);
-    title.style.setProperty('--title-left', left + 'px');
   }
 
   function setZoom(requested, anchor = viewCenter) {
     if (drag) return;
-    const next = Math.max(Number(zoomSlider.min), Math.min(Number(zoomSlider.max), requested));
+    const next = Math.max(minZoom, Math.min(maxZoom, requested));
     if (next === zoomPercent) return;
     const ratio = zoomPercent / next;
     viewCenter = point(anchor.x + (viewCenter.x - anchor.x) * ratio,
                        anchor.y + (viewCenter.y - anchor.y) * ratio);
     zoomPercent = next;
+    autoView = false;
     updateView();
   }
 
@@ -1196,15 +1205,9 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
 
   // 仅在进入编辑和窗口改变时调整视框，拖动一个顶点时另外两个顶点留在原处。
   function layoutEditor() {
-    const width = diagram.clientWidth, height = diagram.clientHeight;
-    const pad = 22;
-    const headroom = editTools.getBoundingClientRect().bottom + pad;
-    const bounds = boundsOf(editor.points), center = centerOf(bounds);
-    const scale = Math.min(Math.max(1, width - 2 * pad) / (bounds.right - bounds.left || 1),
-                           Math.max(1, height - 2 * headroom) / (bounds.bottom - bounds.top || 1));
-    diagram.setAttribute('viewBox', [
-      center.x - width / (2 * scale), center.y - height / (2 * scale), width / scale, height / scale
-    ].join(' '));
+    const bounds = boundsOf(editor.points), frame = availablePaperFrame();
+    const scale = fitPaper(bounds, frame);
+    writeViewBox(framedCenter(bounds, frame, scale), scale);
     drawEditor();
   }
 
@@ -1229,13 +1232,9 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     if (editor || movingFlap) return;
     releaseDrag();
     editor = {
-      points: verticesOf(preset).map(p => point(p.x, p.y)), previousZoom: zoomPercent,
+      points: verticesOf(preset).map(p => point(p.x, p.y)),
       viewportWidth: diagram.clientWidth, viewportHeight: diagram.clientHeight
     };
-    zoomPercent = 100;
-    updateZoomDisplay();
-    title.style.removeProperty('--title-left');
-    editTools.style.removeProperty('--edit-right');
     handles.replaceChildren();
     editor.points.forEach((_, index) => {
       const handle = element(handles, 'g', {
@@ -1257,14 +1256,13 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     releaseDrag();
     const resized = editor.viewportWidth !== diagram.clientWidth || editor.viewportHeight !== diagram.clientHeight;
     if (save) customShape = { name: '任意三角形', vertices: editor.points.map(p => point(p.x, p.y)) };
-    else zoomPercent = editor.previousZoom;
     editor = null;
     showEditor(false);
     handles.replaceChildren();
-    if (save) choose('custom', 100);
+    if (save) choose('custom', { fit: true });
     else {
       updateControls();
-      updateView(resized);
+      updateView(resized, resized && autoView);
     }
     editButton.focus();
   }
@@ -1286,7 +1284,6 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
         updateControls();
       }
       draw();
-      if (t === 1) placeOverlays();
     }
     frame = requestAnimationFrame(tick);
   }
@@ -1325,23 +1322,20 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     document.body.classList.toggle('tearing', tearing);
     byId('tear-hint').hidden = !tearing;
     byId('workbench').setAttribute('aria-label', tearing ? '三角形撕角工作台' : '三角形折纸工作台');
-    choose(activeKey, zoomPercent, true);
+    choose(activeKey, { fit: true, resume: true });
   }
   for (const button of modeButtons) {
     button.addEventListener('click', () => switchMode(button.dataset.mode));
   }
-  restart.addEventListener('click', () => choose(activeKey));
+  restart.addEventListener('click', () => choose(activeKey, { fit: autoView }));
   for (const button of shapeButtons) {
     button.addEventListener('click', () => {
-      if (button.dataset.shape !== activeKey) choose(button.dataset.shape, 100);
+      if (button.dataset.shape !== activeKey) choose(button.dataset.shape, { fit: true });
     });
   }
-  zoomSlider.addEventListener('input', () => setZoom(zoomSlider.valueAsNumber));
-  zoomSlider.addEventListener('change', () => requestAnimationFrame(placeOverlays));
-  byId('center-view').addEventListener('click', () => {
-    viewCenter = centerOf(paperBounds());
-    updateView();
-  });
+  zoomOut.addEventListener('click', () => setZoom(Math.round(zoomPercent) - 10));
+  zoomIn.addEventListener('click', () => setZoom(Math.round(zoomPercent) + 10));
+  byId('reset-view').addEventListener('click', () => updateView(true, true));
   diagram.addEventListener('wheel', event => {
     if (editor || !event.deltaY) return;
     event.preventDefault();
@@ -1408,10 +1402,10 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     }
     if (Math.hypot(dx, dy) > 5) {
       drag.moved = true;
-      document.body.classList.add('moving-paper');
     }
     if (!drag.moved) return;
     if (drag.kind === 'pan') {
+      autoView = false;
       viewCenter = point(drag.center.x - dx / drag.scale, drag.center.y - dy / drag.scale);
       updateView();
       return;
@@ -1428,7 +1422,6 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
       tear.end(event.type === 'pointerup' ? event : null);
       releaseDrag();
       restart.disabled = !tear.changed();
-      placeOverlays();
       return;
     }
     if (drag.kind === 'vertex') {
@@ -1437,7 +1430,6 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     }
     if (drag.kind === 'pan') {
       releaseDrag();
-      placeOverlays();
       return;
     }
     const finish = event.type === 'pointerup' && (!drag.moved || movingFlap.amount >= .42);
@@ -1445,12 +1437,12 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
     animateTo(finish ? 1 : 0);
   }
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) diagram.addEventListener(name, endDrag);
-  choose('right');
+  choose('right', { fit: true });
   new ResizeObserver(() => {
     if (editor) {
       releaseDrag();
       layoutEditor();
-    } else updateView();
+    } else updateView(true, autoView);
   }).observe(diagram);
 })();
 </script>
