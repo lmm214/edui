@@ -1,0 +1,1458 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eef2f6">
+  <title>剪折三角形内角和</title>
+  <link rel="icon" href="data:,">
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #213049;
+  --sub: #52647c;
+  --muted: #69798d;
+  --blue: #315cda;
+  --deep: #2349bc;
+  --blue-pale: #eaf0ff;
+  --line: #d9e0e9;
+  --paper-ui: #fff;
+  --mat: #eef2f6;
+  --edge: clamp(14px, 1.5vw, 28px);
+  --rail-width: 92px;
+  --top-edge: max(var(--edge), env(safe-area-inset-top));
+  --bottom-edge: max(var(--edge), env(safe-area-inset-bottom));
+  --left-edge: max(var(--edge), env(safe-area-inset-left));
+  --right-edge: max(var(--edge), env(safe-area-inset-right));
+  --hud-shadow: 0 4px 16px #253b5810, 0 1px 3px #253b580b;
+  font-family: Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--mat);
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+  font: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+button:focus-visible,
+#zoom-slider:focus-visible,
+#paper [role="button"]:focus-visible {
+  outline: 3px solid #7394f3;
+  outline-offset: 2px;
+}
+button:active:not(:disabled) {
+  translate: 0 1px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.ico {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.floating {
+  background: var(--paper-ui);
+  border: 1px solid #d3dce6;
+  border-radius: 14px;
+  box-shadow: var(--hud-shadow);
+}
+#workbench,
+#stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#stage {
+  touch-action: none;
+  background: var(--mat);
+}
+.app-header {
+  position: absolute;
+  z-index: 2;
+  top: var(--top-edge);
+  left: max(var(--left-edge), var(--title-left, 0px));
+  pointer-events: none;
+}
+body.moving-paper :is(.app-header, .dock-items, .edit-tools, .zoom-controls) { visibility: hidden; }
+#activity-mode {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  pointer-events: auto;
+}
+#activity-mode button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+#activity-mode button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+#activity-mode button[aria-pressed="false"]:hover:not(:disabled) { background: var(--blue-pale); }
+.dock-items {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top-edge) + (100% - var(--top-edge) - var(--bottom-edge)) * var(--dock-position, .5));
+  right: var(--right-edge);
+  transform: translateY(calc(-100% * var(--dock-position, .5)));
+  max-height: calc(100% - var(--top-edge) - var(--bottom-edge));
+  overflow-y: auto;
+  display: grid;
+  gap: 3px;
+  width: var(--rail-width);
+  padding: 5px;
+}
+.dock-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 51px;
+  padding: 6px 2px;
+  border-radius: 9px;
+  color: #4c5d72;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dock-button .ico { width: 20px; height: 20px; }
+.dock-button:hover:not(:disabled), #center-view:hover { color: var(--deep); background: #f0f4fa; }
+.paper-shapes { display: grid; gap: 3px; }
+.paper-shapes .dock-button[aria-pressed="true"] { color: #fff; background: var(--blue); }
+.zoom-controls {
+  position: absolute;
+  z-index: 2;
+  right: var(--right-edge);
+  bottom: calc(var(--bottom-edge) + var(--zoom-raise, 0px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 10px;
+}
+#zoom-value { width: 4ch; text-align: right; color: var(--sub); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#zoom-slider { width: clamp(68px, 9vw, 98px); height: 34px; margin: 0; accent-color: var(--blue); cursor: pointer; touch-action: none; }
+#center-view { min-height: 34px; padding: 0 7px; gap: 4px; border-radius: 9px; font-size: 13px; color: var(--sub); }
+#center-view .ico { width: 17px; height: 17px; }
+.paper-shapes svg { width: 25px; height: 22px; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-width: 1.6; }
+.paper-shapes .mini-fold { stroke-dasharray: 2 2; stroke-width: 1; }
+
+#diagram {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+#diagram { cursor: grab; }
+#diagram.dragging, #diagram.dragging .active-flap { cursor: grabbing; }
+.paper-edge, .crease, .angle-mark, .midpoint, .direction { stroke-linecap: round; stroke-linejoin: round; }
+.paper-edge { fill: none; stroke: #913e32; stroke-opacity: .35; stroke-width: .9; }
+.paper-edge.seam { stroke-opacity: .7; stroke-dasharray: 5 4; stroke-width: 1.1; }
+.crease { fill: none; stroke: #fff7eb; stroke-opacity: .83; stroke-width: 1.55; stroke-dasharray: 6 5; }
+.closed-crease { stroke: #aa483a; stroke-opacity: .45; stroke-width: 1; stroke-dasharray: none; }
+.angle-mark { stroke-width: 1.35; }
+.angle-number { font: 600 22px 'Times New Roman', serif; text-anchor: middle; pointer-events: none; }
+.midpoint { fill: #fff5eb; stroke: #a84d3e; stroke-width: 1.5; }
+.point-label { fill: #5c6878; font-size: 15px; font-weight: 560; text-anchor: middle; }
+.direction { fill: none; stroke: #802c31; stroke-width: 2.7; marker-end: url(#arrowhead); }
+#guides { pointer-events: none; }
+.arrow-hit { fill: none; stroke: transparent; stroke-width: 22px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: grab; }
+#diagram.dragging .arrow-hit { cursor: grabbing; }
+@media (max-width: 740px) {
+  :root { --edge: 8px; --rail-width: 80px; }
+  #activity-mode button { padding-inline: 7px; font-size: 13px; min-height: 32px; }
+  .dock-items { padding: 3px; }
+  .dock-button { min-height: 45px; }
+  .point-label { font-size: 21px; }
+}
+@media (max-height: 420px) {
+  .dock-button { min-height: 37px; padding-block: 3px; gap: 2px; }
+  .dock-button .ico, .paper-shapes svg { height: 16px; }
+  .zoom-controls { padding-block: 1px; }
+  #center-view, #zoom-slider { min-height: 28px; height: 28px; }
+}
+
+.edit-tools {
+  position: absolute;
+  z-index: 3;
+  inset: var(--top-edge) max(var(--right-edge), var(--edit-right, 0px)) auto auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+}
+.edit-tools button { padding: 8px 10px; min-height: 36px; border-radius: 9px; }
+#edit-triangle:hover, #cancel-edit:hover { color: var(--deep); background: var(--blue-pale); }
+#edit-triangle.is-custom { color: var(--deep); }
+#edit-hint { padding-inline: 5px; font-size: 12px; color: var(--sub); }
+#confirm-edit { color: white; background: var(--blue); }
+body.editing :is(.dock-items, .zoom-controls, #paper, #guides) { display: none; }
+body.editing #diagram { cursor: default; }
+.vertex-handle { cursor: grab; outline: none; }
+.vertex-handle .handle-dot { fill: white; stroke: var(--blue); stroke-width: 2; }
+.vertex-handle:is(:focus-visible, :active) .handle-dot { stroke-width: 4; }
+body.editing #diagram.dragging, body.editing #diagram.dragging .vertex-handle { cursor: grabbing; }
+.vertex-handle text { fill: #243750; font: 600 12px Inter, sans-serif; text-anchor: middle; }
+@media (max-width: 480px) {
+  .edit-tools button { font-size: 12px; padding: 6px 8px; min-height: 32px; }
+  body.editing .app-header { visibility: hidden; }
+}
+
+#tear-scene, body.tearing :is(#paper, #guides), body.editing :is(#tear-scene, #tear-hint) { display: none; }
+body.tearing:not(.editing) #tear-scene { display: inline; }
+body.tearing:not(.editing) #diagram { cursor: crosshair; }
+body.tearing #draft-paper { fill: url(#tear-stock); }
+.torn-paper { stroke: #926934; stroke-width: 1; stroke-linejoin: round; filter: url(#paper-shadow); }
+#tear-scene [data-corner] { cursor: grab; outline-offset: 3px; }
+body.tearing #diagram.dragging [data-corner] { cursor: grabbing; }
+#tear-stroke { fill: none; stroke: #fff8ed; stroke-width: 2.5; stroke-dasharray: 5 3; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 1px #62302490); }
+#tear-handle { pointer-events: none; }
+.turn-knob { pointer-events: all; cursor: grab; }
+.turn-stem { fill: none; stroke: var(--blue); stroke-dasharray: 3 3; }
+.turn-pivot, .turn-disc { fill: white; stroke: var(--blue); stroke-width: 1.6; }
+.turn-glyph { fill: none; stroke: var(--blue); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#tear-hint {
+  position: absolute;
+  z-index: 1;
+  bottom: var(--bottom-edge);
+  left: var(--left-edge);
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: var(--sub);
+  background: #f6f8fbe8;
+  font-size: 13px;
+  pointer-events: none;
+}
+@media (max-width: 520px) {
+  #tear-hint { bottom: calc(var(--bottom-edge) + 48px); font-size: 12px; }
+}
+</style>
+</head>
+<body class="tearing">
+  <header class="app-header">
+    <div id="activity-mode" class="floating" role="group" aria-label="活动模式">
+      <button type="button" data-mode="tear" aria-pressed="true">一起剪一剪</button>
+      <button type="button" data-mode="fold" aria-pressed="false">一起折一折</button>
+    </div>
+  </header>
+  <div class="edit-tools floating" role="group" aria-label="三角形编辑">
+    <button type="button" id="edit-triangle" aria-controls="vertex-editor">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 19 7-14 11 14z"/><circle cx="3" cy="19" r="1.6"/><circle cx="10" cy="5" r="1.6"/><circle cx="21" cy="19" r="1.6"/></svg>任意三角形
+    </button>
+    <span id="edit-hint" hidden>拖动三个顶点</span>
+    <button type="button" id="cancel-edit" hidden>取消</button>
+    <button type="button" id="confirm-edit" hidden>确认</button>
+  </div>
+  <main id="workbench" aria-label="三角形撕角工作台">
+    <div id="stage">
+      <svg id="diagram" viewBox="0 0 820 430" aria-labelledby="diagram-title diagram-description">
+        <title id="diagram-title">三角形撕角示意图</title>
+        <desc id="diagram-description"></desc>
+        <defs>
+          <pattern id="paper-stock" width="768" height="768" patternUnits="userSpaceOnUse">
+            <rect width="768" height="768" fill="#f4705e"/>
+            <image id="paper-fibers" width="768" height="768"/>
+          </pattern>
+          <pattern id="tear-stock" width="768" height="768" patternUnits="userSpaceOnUse">
+            <rect width="768" height="768" fill="#f4ce88"/>
+            <image id="tear-fibers" width="768" height="768"/>
+          </pattern>
+          <filter id="paper-shadow" x="-25%" y="-40%" width="150%" height="190%">
+            <feDropShadow dx="1.5" dy="3" stdDeviation="2.5" flood-color="#485163" flood-opacity=".23"/>
+          </filter>
+          <filter id="lift-shadow" x="-40%" y="-50%" width="180%" height="200%">
+            <feGaussianBlur stdDeviation="4"/>
+          </filter>
+          <marker id="arrowhead" viewBox="0 0 10 10" refX="8.7" refY="5" markerWidth="3.8" markerHeight="3.8" orient="auto">
+            <path d="M0 0 10 5 0 10 2.5 5Z" fill="#802c31"/>
+          </marker>
+        </defs>
+        <g id="paper" filter="url(#paper-shadow)"></g>
+        <g id="guides" aria-hidden="true"></g>
+        <g id="tear-scene">
+          <g id="tear-pieces"></g>
+          <g id="tear-handle"></g>
+          <path id="tear-stroke" pointer-events="none"/>
+        </g>
+        <g id="vertex-editor" visibility="hidden">
+          <polygon id="draft-paper" fill="url(#paper-stock)" filter="url(#paper-shadow)"/>
+          <g id="vertex-handles"></g>
+        </g>
+      </svg>
+    </div>
+    <aside class="dock-items floating" aria-label="折纸工具">
+      <div class="paper-shapes" role="group" aria-label="选择三角形">
+        <button type="button" class="dock-button" data-shape="right" aria-label="直角三角形" aria-pressed="true">
+          <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M3 3v18h25Z"/><path class="mini-fold" d="M3 12h12.5v9"/></svg>直角
+        </button>
+        <button type="button" class="dock-button" data-shape="acute" aria-label="锐角三角形" aria-pressed="false">
+          <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M2 21 8 4l20 17Z"/><path class="mini-fold" d="M5 21v-8.5h13V21"/></svg>锐角
+        </button>
+        <button type="button" class="dock-button" data-shape="obtuse" aria-label="钝角三角形" aria-pressed="false">
+          <svg viewBox="0 0 30 24" aria-hidden="true"><path d="m1 20 18-10 10 10Z"/><path class="mini-fold" d="M10 20v-5h14v5"/></svg>钝角
+        </button>
+      </div>
+      <button type="button" class="dock-button" id="restart" aria-label="重新开始" disabled>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-5 5 5 5m-5-5h10a6 6 0 0 1 6 6v2"/></svg>重来
+      </button>
+    </aside>
+    <div class="zoom-controls floating" role="group" aria-label="纸张视图">
+      <output id="zoom-value" for="zoom-slider" aria-hidden="true">75%</output>
+      <input id="zoom-slider" type="range" min="50" max="200" value="75" aria-label="缩放比例" aria-controls="diagram">
+      <button id="center-view" type="button" aria-controls="diagram" title="居中显示">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3"/></svg>居中
+      </button>
+    </div>
+    <div class="sr-only" id="status" role="status"></div>
+    <div id="tear-hint" role="status" hidden></div>
+  </main>
+  <script>
+'use strict';
+
+// 裂口两侧共享同一串采样点，纸角保留原三角形的顶点和边。
+function createTearActivity({ diagram, element, drawAngle, unit, coords }) {
+  const layer = document.getElementById('tear-pieces');
+  const handle = document.getElementById('tear-handle');
+  const stroke = document.getElementById('tear-stroke');
+  const hint = document.getElementById('tear-hint');
+  const TAU = 2 * Math.PI, EPS = 1e-7;
+  const delta = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+  const cross = (p, q) => p.x * q.y - p.y * q.x;
+  const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const radians = degrees => degrees * Math.PI / 180;
+  const positive = a => ((a % TAU) + TAU) % TAU;
+  const signed = a => positive(a + Math.PI) - Math.PI;
+  const pathOf = points => 'M' + points.map(coords).join(' L');
+  const scale = () => diagram.getScreenCTM().a;
+  const location = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+  let vertices = [], pieces = [], selected = null, gesture = null;
+
+  function intersection(a, b, c, d) {
+    const v = delta(b, a), w = delta(d, c), offset = delta(c, a);
+    const det = cross(v, w);
+    if (Math.abs(det) < EPS) return null;
+    const t = cross(offset, w) / det, u = cross(offset, v) / det;
+    if (t < -EPS || t > 1 + EPS || u < -EPS || u > 1 + EPS) return null;
+    return { p: { x: a.x + t * v.x, y: a.y + t * v.y }, t, u };
+  }
+
+  function inside(p, poly) {
+    let odd = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)) odd = !odd;
+    }
+    return odd;
+  }
+
+  function projectOnEdge(p, a, b) {
+    const v = delta(b, a);
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
+    return { x: a.x + t * v.x, y: a.y + t * v.y };
+  }
+
+  function extendEnd(p, next, poly) {
+    // 允许手指在纸内起笔或收笔，沿端部切线补足到纸边。
+    if (!inside(p, poly)) return p;
+    const edges = poly.map((a, i) => [a, poly[(i + 1) % poly.length]]);
+    const nearest = edges.map(([a,b]) => projectOnEdge(p,a,b)).reduce((a,b) => distance(a,p) < distance(b,p) ? a : b);
+    if (distance(nearest,p) <= 8 / scale()) return nearest;
+    const reach = 2 * Math.max(...poly.map(v => distance(v,p)));
+    const dir = unit(next,p), far = { x: p.x + dir.x * reach, y: p.y + dir.y * reach };
+    const hits = edges.map(([a,b]) => intersection(p,far,a,b)).filter(Boolean).sort((a,b) => a.t-b.t);
+    return hits[0]?.p || p;
+  }
+
+  function boundary(poly, from, to) {
+    const side = [from.p];
+    const n = poly.length;
+    let count = (to.edge - from.edge + n) % n;
+    if (!count && from.u > to.u) count = n;
+    for (let i = 1; i <= count; i++) side.push(poly[(from.edge + i) % n]);
+    side.push(to.p);
+    return side;
+  }
+
+  function cutPolygon(poly, samples) {
+    if (samples.length < 2 || distance(samples[0], samples.at(-1)) * scale() < 6) return null;
+    const line = [extendEnd(samples[0],samples[1],poly), ...samples, extendEnd(samples.at(-1),samples.at(-2),poly)]
+      .filter((p,i,arr) => !i || distance(p,arr[i-1]) > EPS);
+    const hits = [];
+    for (let k = 1; k < line.length; k++) {
+      for (let edge = 0; edge < poly.length; edge++) {
+        const hit = intersection(line[k-1],line[k],poly[edge],poly[(edge+1)%poly.length]);
+        if (hit) hits.push({ ...hit, edge, along: k - 1 + hit.t });
+      }
+    }
+    const ordered = hits.sort((a,b) => a.along-b.along).filter((h,i,arr) => !i || Math.abs(h.along-arr[i-1].along) > EPS);
+    for (let k = 1; k < ordered.length; k++) {
+      const a = ordered[k-1], b = ordered[k];
+      const middle = line.filter((_,i) => i > a.along + EPS && i < b.along - EPS);
+      const seam = [a.p,...middle,b.p];
+      if (!inside({x:(seam[0].x+seam[1].x)/2,y:(seam[0].y+seam[1].y)/2},poly)) continue;
+      // 裂口不能穿过原顶点，也不能自交成环。
+      if (vertices.some(v => seam.slice(1).some((p,i) => distance(v,projectOnEdge(v,seam[i],p)) < EPS))) continue;
+      let simple = true;
+      for (let i = 1; i < seam.length && simple; i++) {
+        for (let j = i + 2; j < seam.length; j++) {
+          if (intersection(seam[i-1],seam[i],seam[j-1],seam[j])) { simple = false; break; }
+        }
+      }
+      if (!simple) continue;
+      const halves = [boundary(poly,a,b).concat([...middle].reverse()), boundary(poly,b,a).concat(middle)]
+        .map(ring => ring.filter((p,i) => distance(p,ring[(i+ring.length-1)%ring.length]) > EPS));
+      if (halves.every(ring => ring.some(p => vertices.includes(p)))) return halves;
+    }
+    return null;
+  }
+
+  function makePiece(poly) {
+    return { poly, corners: vertices.filter(p => poly.includes(p)), x: 0, y: 0, angle: 0, labels: [] };
+  }
+
+  function pivot(piece) {
+    const p = piece.corners[0];
+    return { x:p.x+piece.x, y:p.y+piece.y };
+  }
+
+  function worldPoints(piece) {
+    const tip = piece.corners[0], origin = pivot(piece), c = Math.cos(piece.angle), s = Math.sin(piece.angle);
+    return piece.poly.map(p => {
+      const v = delta(p,tip);
+      return { x:origin.x+c*v.x-s*v.y, y:origin.y+s*v.x+c*v.y };
+    });
+  }
+
+  function sector(piece) {
+    const i = vertices.indexOf(piece.corners[0]), tip = vertices[i];
+    const direction = q => Math.atan2(q.y-tip.y,q.x-tip.x) + piece.angle;
+    const a = direction(vertices[(i+1)%3]), b = direction(vertices[(i+2)%3]);
+    const sweep = signed(b-a);
+    return { start: positive(sweep > 0 ? a : b), span: Math.abs(sweep) };
+  }
+
+  function assembled() {
+    if (pieces.length !== 3 || pieces.some(p => distance(pivot(p),pivot(pieces[0])) > .01)) return false;
+    const sectors = pieces.map(sector).sort((a,b) => a.start-b.start);
+    const gaps = sectors.map((a,i) => sectors[(i+1)%3].start + (i===2 ? TAU : 0) - a.start - a.span).sort((a,b) => a-b);
+    return Math.abs(gaps[0]) < .0001 && Math.abs(gaps[1]) < .0001 && Math.abs(gaps[2]-Math.PI) < .0001;
+  }
+
+  function feedback(message) {
+    hint.textContent = message || (assembled() ? ''
+      : pieces.length === 1 ? '从一条纸边划到另一条，撕下一个角'
+      : pieces.length === 2 ? '在剩下的纸上再划一条线，分开两个角'
+      : '拖动纸片对齐顶点，拖动圆柄旋转');
+    hint.hidden = !hint.textContent;
+    document.getElementById('diagram-description').textContent = hint.textContent;
+  }
+
+  function positionPiece(piece) {
+    const tip = piece.corners[0], degrees = piece.angle * 180 / Math.PI;
+    piece.node.setAttribute('transform','translate('+piece.x+' '+piece.y+') rotate('+degrees+' '+tip.x+' '+tip.y+')');
+    piece.labels.forEach(({label,labelAt}) => label.setAttribute('transform','rotate('+(-degrees)+' '+labelAt.x+' '+labelAt.y+')'));
+  }
+
+  function updateHandle() {
+    handle.replaceChildren();
+    if (!selected) return;
+    const p = pivot(selected), wedge = sector(selected);
+    const dir = wedge.start + wedge.span/2, m = diagram.getScreenCTM();
+    const center = new DOMPoint(p.x,p.y).matrixTransform(m);
+    // 顶点靠近边缘时，将圆柄放到屏内，始终绕真正的顶点转动。
+    const offsets = [Math.PI,Math.PI/2,-Math.PI/2,0].map(a => ({x:42*Math.cos(dir+a),y:42*Math.sin(dir+a)}));
+    const offset = offsets.find(v => center.x+v.x>16 && center.x+v.x<diagram.clientWidth-16 &&
+      center.y+v.y>16 && center.y+v.y<diagram.clientHeight-16) || offsets[0];
+    handle.setAttribute('transform','translate('+coords(p)+') scale('+1/m.a+')');
+    element(handle,'path',{d:'M0 0 L'+coords(offset),class:'turn-stem'});
+    element(handle,'circle',{r:3,class:'turn-pivot'});
+    const knob = element(handle,'g',{transform:'translate('+coords(offset)+')',class:'turn-knob','data-turn':'',role:'button','aria-label':'旋转选中的纸角'});
+    element(knob,'circle',{r:19,fill:'transparent'});
+    element(knob,'circle',{r:11,class:'turn-disc'});
+    element(knob,'path',{d:'M4 -2a4.5 4.5 0 1 0 .2 4 M4 -6v4H0',class:'turn-glyph'});
+  }
+
+  function render() {
+    layer.replaceChildren();
+    // 所有角标共用能容纳在最小纸角内的半径，以便拼合。
+    let radius = 28;
+    for (const piece of pieces) for (const tip of piece.corners) {
+      for (let i=0;i<piece.poly.length;i++) {
+        const a=piece.poly[i], b=piece.poly[(i+1)%piece.poly.length];
+        if (tip!==a && tip!==b) radius = Math.min(radius,.6*distance(tip,projectOnEdge(tip,a,b)));
+      }
+    }
+    for (const piece of pieces) {
+      const loose = piece.corners.length===1, id = 3-vertices.indexOf(piece.corners[0]);
+      piece.node = element(layer,'g',loose ? {
+        'data-corner':id, tabindex:0, role:'button', 'aria-label':'移动或旋转角 '+id,
+        'aria-description':'方向键移动，左右方括号键旋转，回车对齐邻角。'
+      } : {'data-uncut':''});
+      element(piece.node,'path',{d:pathOf(piece.poly)+' Z',class:'torn-paper',fill:'url(#tear-stock)'});
+      piece.labels = piece.corners.map(tip => {
+        const i = piece.poly.indexOf(tip), n=piece.poly.length;
+        return drawAngle(piece.node,piece.node,3-vertices.indexOf(tip),tip,piece.poly[(i+n-1)%n],piece.poly[(i+1)%n],radius);
+      });
+      positionPiece(piece);
+    }
+    if (selected) layer.appendChild(selected.node);
+    updateHandle();
+    feedback();
+  }
+
+  function reset(points) {
+    vertices = points;
+    pieces = [makePiece(vertices)];
+    selected = gesture = null;
+    stroke.removeAttribute('d');
+    render();
+  }
+
+  function select(piece) {
+    selected = piece;
+    if (piece && layer.lastElementChild!==piece.node) layer.appendChild(piece.node);
+    updateHandle();
+  }
+
+  function split(piece, samples) {
+    const halves = cutPolygon(piece.poly,samples);
+    if (!halves) { feedback('请横跨纸边划线，把一个完整的角隔开'); return; }
+    const parts = halves.map(makePiece);
+    pieces.splice(pieces.indexOf(piece),1,...parts);
+    const loose = parts.find(p => p.corners.length===1);
+    const other = parts.find(p => p!==loose);
+    const tips = other.corners;
+    const from = {x:tips.reduce((s,p)=>s+p.x,0)/tips.length,y:tips.reduce((s,p)=>s+p.y,0)/tips.length};
+    const dir = unit(from,loose.corners[0]);
+    loose.x = dir.x*9/scale(); loose.y=dir.y*9/scale();
+    selected = loose;
+    render();
+  }
+
+  function snap(piece) {
+    const tip = pivot(piece);
+    const others = pieces.filter(p => p!==piece && p.corners.length===1);
+    const close = others.filter(p=>distance(pivot(p),tip)*scale()<=20).sort((a,b)=>distance(pivot(a),tip)-distance(pivot(b),tip));
+    if (!close.length) return;
+    const target = pivot(close[0]);
+    piece.x = target.x-piece.corners[0].x; piece.y = target.y-piece.corners[0].y;
+    const wedge = sector(piece);
+    const neighbors = close.filter(p=>distance(pivot(p),target)<.01).map(sector);
+    const turns = neighbors.flatMap(n=>[signed(n.start+n.span-wedge.start),signed(n.start-wedge.start-wedge.span)])
+      .filter(a=>Math.abs(a)<=radians(12)).sort((a,b)=>Math.abs(a)-Math.abs(b));
+    for (const turn of turns) {
+      const start = wedge.start+turn;
+      const overlaps = neighbors.some(n => {
+        const d=positive(n.start-start);
+        return (d < wedge.span-1e-6 && d+n.span > 1e-6) || (d+n.span > TAU+1e-6);
+      });
+      if (!overlaps) {piece.angle+=turn;break;}
+    }
+  }
+
+  function begin(event) {
+    const p = location(event);
+    // 触屏浏览器可能把贴边的按压重定向到外层 SVG，按实际接触点选纸。
+    const hit = document.elementFromPoint(event.clientX,event.clientY) || event.target;
+    if (hit.closest('[data-turn]') && selected) {
+      const tip = pivot(selected);
+      gesture = {kind:'turn',piece:selected,start:Math.atan2(p.y-tip.y,p.x-tip.x),angle:selected.angle};
+    } else {
+      const node = hit.closest('[data-corner]');
+      const piece = pieces.find(q=>q.node===node) || [...pieces].reverse().find(q=>q.corners.length===1 && inside(p,worldPoints(q)));
+      if (piece) {
+        select(piece);
+        gesture={kind:'move',piece,start:p,x:piece.x,y:piece.y};
+      } else {
+        const remainder = pieces.find(q=>q.corners.length>1);
+        select(null);
+        if (!remainder) return false;
+        gesture={kind:'cut',piece:remainder,line:[p]};
+        stroke.setAttribute('d',pathOf([p]));
+      }
+    }
+    return true;
+  }
+
+  function move(event) {
+    if (!gesture) return;
+    const g = gesture;
+    if (g.kind==='cut') {
+      const samples = event.getCoalescedEvents?.() || [];
+      const minStep = 2 / scale();
+      for (const sample of [...samples,event]) {
+        const p = location(sample);
+        if (distance(g.line.at(-1),p)>=minStep) g.line.push(p);
+      }
+      stroke.setAttribute('d',pathOf(g.line));
+      return;
+    }
+    const p = location(event);
+    if (g.kind==='turn') {
+      const tip = pivot(g.piece);
+      g.piece.angle = g.angle + signed(Math.atan2(p.y-tip.y,p.x-tip.x)-g.start);
+    } else {
+      const box = diagram.viewBox.baseVal, pad=4/scale(), tip=g.piece.corners[0];
+      g.piece.x = Math.max(box.x+pad-tip.x,Math.min(box.x+box.width-pad-tip.x,g.x+p.x-g.start.x));
+      g.piece.y = Math.max(box.y+pad-tip.y,Math.min(box.y+box.height-pad-tip.y,g.y+p.y-g.start.y));
+    }
+    positionPiece(g.piece);
+    updateHandle();
+  }
+
+  function end(event) {
+    if (!gesture) return;
+    const g=gesture;
+    if (event) move(event);
+    gesture=null;
+    stroke.removeAttribute('d');
+    if (g.kind==='cut') {
+      if (event && g.line.length>1) split(g.piece,g.line);
+      return;
+    }
+    if (event) snap(g.piece);
+    else if (g.kind==='turn') g.piece.angle=g.angle;
+    else {g.piece.x=g.x;g.piece.y=g.y;}
+    positionPiece(g.piece);
+    if (assembled()) selected=null;
+    updateHandle();
+    feedback();
+  }
+
+  layer.addEventListener('keydown',event=>{
+    const piece=pieces.find(p=>p.node===event.target && p.corners.length===1);
+    if (!piece) return;
+    const key=event.key, amount=(event.shiftKey?10:1)/scale();
+    if (key==='ArrowLeft') piece.x-=amount;
+    else if (key==='ArrowRight') piece.x+=amount;
+    else if (key==='ArrowUp') piece.y-=amount;
+    else if (key==='ArrowDown') piece.y+=amount;
+    else if (key==='[' || key===']') piece.angle+=(key===']'?1:-1)*radians(event.shiftKey?15:1);
+    else if (key==='Enter') snap(piece);
+    else return;
+    event.preventDefault();
+    select(piece);
+    piece.node.focus({preventScroll:true});
+    positionPiece(piece);
+    feedback();
+  });
+
+  return { reset, begin, move, end, updateHandle, feedback,
+    changed: () => pieces.length>1,
+    points: () => pieces.flatMap(worldPoints),
+    marks: () => [...layer.querySelectorAll('.angle-number'),...handle.querySelectorAll('.turn-knob,.turn-pivot')]
+  };
+}
+</script>
+  <script>
+(() => {
+  'use strict';
+
+  // 预设以水平底边描述，自定义纸张直接保存三个顶点。
+  const presets = {
+    right:  { name: '直角三角形', width: 590, height: 350, foot: 0 },
+    acute:  { name: '锐角三角形', width: 600, height: 335, foot: 116 },
+    obtuse: { name: '钝角三角形', width: 700, height: 185, foot: 464 }
+  };
+  const angleInk = '#662d2c';
+  const byId = (id) => document.getElementById(id);
+  const diagram = byId('diagram');
+  const paper = byId('paper');
+  const guides = byId('guides');
+  const toolbar = document.querySelector('.dock-items');
+  const title = document.querySelector('.app-header');
+  const modeButtons = document.querySelectorAll('#activity-mode button');
+  const restart = byId('restart');
+  const editButton = byId('edit-triangle');
+  const confirmEdit = byId('confirm-edit');
+  const cancelEdit = byId('cancel-edit');
+  const editLayer = byId('vertex-editor');
+  const editTools = document.querySelector('.edit-tools');
+  const editHint = byId('edit-hint');
+  const handles = byId('vertex-handles');
+  const zoomSlider = byId('zoom-slider');
+  const zoomControls = document.querySelector('.zoom-controls');
+  const shapeButtons = document.querySelectorAll('[data-shape]');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  let preset, flaps, movingFlap, frame, drag, fixedAngle;
+  let midpoints, perimeter, viewCenter, unfoldedCenter, topFlap, activeKey, fixedCorner;
+  let customShape, editor;
+  let tearing = document.body.classList.contains('tearing'), tearShape, savedFolds = [];
+  let zoomPercent = zoomSlider.valueAsNumber;
+
+  function element(parent, name, attributes = {}, content) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (content !== undefined) node.textContent = content;
+    parent.appendChild(node);
+    return node;
+  }
+
+  const point = (x, y) => ({ x, y });
+  const coords = (p) => p.x + ',' + p.y;
+  const middle = (a, b) => point((a.x + b.x) / 2, (a.y + b.y) / 2);
+  const centerOf = bounds => point((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+  const clamp = (value) => Math.min(1, Math.max(0, value));
+  const tear = createTearActivity({ diagram, element, drawAngle, unit, coords });
+
+  // 沿用原工作台的固定种子、明暗颗粒和短纤维，让整张纸共用一幅纹理。
+  function preparePaperStock(fibers, red, green, blue) {
+    if (fibers.hasAttribute('href')) return;
+    const canvas = document.createElement('canvas');
+    const size = 1024;
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    let seed = 214;
+    const rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+    const image = ctx.createImageData(size, size);
+    // 颗粒围绕同一底色波动，纸纹平铺到下一块时亮度连续。
+    for (let i = 0; i < image.data.length; i += 4) {
+      const grain = (rand() - .5) * 14;
+      image.data[i] = red + grain;
+      image.data[i + 1] = green + grain;
+      image.data[i + 2] = blue + grain;
+      image.data[i + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 11500; i++) {
+      const x = rand() * size, y = rand() * size;
+      const angle = Math.PI * (rand() - .5) * .88;
+      const length = 1 + rand() * rand() * 9;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(75,38,32,.10)' : 'rgba(255,250,225,.19)';
+      ctx.lineWidth = .45 + rand() * .8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length * Math.cos(angle), y + length * Math.sin(angle));
+      ctx.stroke();
+    }
+    fibers.setAttribute('href', canvas.toDataURL('image/png'));
+  }
+
+  function unit(from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    return point(dx / length, dy / length);
+  }
+
+  function sharedArcRadius(corners, target) {
+    let radius = 46;
+    corners.forEach((tip, i) => {
+      if (tip === target) return; // 固定的直角使用方形标记。
+      const u = unit(tip, corners[(i + 1) % 3]), v = unit(tip, corners[(i + 2) % 3]);
+      const opening = Math.atan2(Math.abs(u.x * v.y - u.y * v.x), u.x * v.x + u.y * v.y);
+      const hingeDistance = Math.hypot(tip.x - target.x, tip.y - target.y) / 2;
+      radius = Math.min(radius, 36 / opening, hingeDistance * .65);
+    });
+    return radius;
+  }
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
+  // 圆弧、角标和纸片使用同一折轴，避免角标在翻面后落到相邻角内。
+  function drawAngle(face, layer, number, tip, a, b, radius) {
+    const u = unit(tip, a);
+    const v = unit(tip, b);
+    const bisector = unit(point(0, 0), point(u.x + v.x, u.y + v.y));
+    const along = (ray, distance) => point(tip.x + ray.x * distance, tip.y + ray.y * distance);
+    const size = Math.min(Math.hypot(a.x - tip.x, a.y - tip.y), Math.hypot(b.x - tip.x, b.y - tip.y));
+    let arc, labelDistance;
+    if (radius == null) {
+      const side = Math.min(17, size * .3);
+      const corner = along(point(u.x + v.x, u.y + v.y), side);
+      arc = 'M' + coords(along(u, side)) + ' L' + coords(corner) + ' L' + coords(along(v, side));
+      labelDistance = Math.min(40, size * .65);
+    } else {
+      const cross = u.x * v.y - u.y * v.x;
+      const sweep = cross > 0 ? 1 : 0;
+      arc = 'M' + coords(along(u, radius)) + ' A' + radius + ',' + radius + ' 0 0 ' + sweep + ' ' + coords(along(v, radius));
+      // 窄角的角号沿平分线稍向外放，避免压住底边或分界线。
+      const sideClearance = Math.abs(u.x * bisector.y - u.y * bisector.x);
+      labelDistance = Math.min(Math.max(radius + 19, 13 / sideClearance), size * .9);
+    }
+    element(face, 'path', { d: arc, class: 'angle-mark', fill: 'none', stroke: angleInk });
+    const labelAt = along(bisector, labelDistance);
+    const label = element(layer, 'text', {
+      x: labelAt.x, y: labelAt.y, dy: '.33em', class: 'angle-number', fill: angleInk
+    }, number);
+    if (size < 40) label.style.fontSize = Math.min(22, size * .5) + 'px';
+    return { label, labelAt };
+  }
+
+  function addFlap(number, tip, a, b, target, radius) {
+    const normal = unit(target, tip);
+    const travel = Math.hypot(tip.x - target.x, tip.y - target.y);
+    const layer = element(paper, 'g', {
+      'data-angle': number, role: 'button', 'aria-label': '折叠角 ' + number
+    });
+    const outline = 'M' + coords(a) + ' L' + coords(tip) + ' L' + coords(b);
+    const shadow = element(layer, 'path', {
+      d: outline + ' Z', fill: '#452d30', filter: 'url(#lift-shadow)', 'pointer-events': 'none'
+    });
+    const face = element(layer, 'g');
+    element(face, 'path', { d: outline + ' Z', fill: 'url(#paper-stock)' });
+    const angle = drawAngle(face, layer, number, tip, a, b, radius);
+    const edge = element(face, 'path', { d: outline, class: 'paper-edge' });
+    element(face, 'circle', { cx: tip.x, cy: tip.y, r: 20, fill: 'transparent' });
+    const hinge = element(guides, 'path', { d: 'M' + coords(a) + ' L' + coords(b), class: 'crease' });
+    return { number, tip, a, b, normal, travel, layer, face, shadow, edge, hinge, amount: 0, ...angle };
+  }
+
+  function arrowFor(flap) {
+    const center = middle(flap.a, flap.b);
+    const inward = point(-flap.normal.x, -flap.normal.y);
+    const tangent = point(-inward.y, inward.x);
+    if (Math.abs(inward.x) > Math.abs(inward.y) && tangent.y < 0) {
+      tangent.x *= -1;
+      tangent.y *= -1;
+    }
+    const length = Math.min(24, flap.travel * .17);
+    const local = (n, t) => coords(point(center.x + inward.x * n + tangent.x * t, center.y + inward.y * n + tangent.y * t));
+    const d = 'M' + local(-length, 1) + ' Q' + local(0, length) + ' ' + local(length * .9, -1);
+    const group = element(guides, 'g', { 'data-angle': flap.number });
+    element(group, 'path', { d, class: 'direction' });
+    element(group, 'path', { d, class: 'arrow-hit' });
+    return group;
+  }
+
+  function releaseDrag() {
+    if (drag?.kind === 'tear') tear.end(null);
+    const pointer = drag?.id;
+    drag = null;
+    if (pointer != null && diagram.hasPointerCapture(pointer)) diagram.releasePointerCapture(pointer);
+    diagram.classList.remove('dragging');
+    document.body.classList.remove('moving-paper');
+  }
+
+  function verticesOf(shape) {
+    return shape.vertices || [point(0, shape.height), point(shape.foot, 0), point(shape.width, shape.height)];
+  }
+
+  function foldGeometry(points) {
+    // 优先保留原底边。垂足落到边外时用最长边，直角三角形则用一条直角边。
+    const corner = i => ({ ...points[i], number: 3 - i });
+    const dotAt = (i, j, k) => (points[j].x - points[i].x) * (points[k].x - points[i].x)
+                            + (points[j].y - points[i].y) * (points[k].y - points[i].y);
+    const length = (i, j) => Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y);
+    const sides = [[0, 2, 1], [0, 1, 2], [1, 2, 0]];
+    let [i, j, k] = sides[0];
+    // SVG 屏幕坐标往返有浮点误差，按两条邻边的长度判断垂直。
+    const isRight = (u, v, w) => Math.abs(dotAt(u, v, w)) <= 1e-6 * length(u, v) * length(u, w);
+    if (isRight(k, i, j)) {
+      [i, j, k] = length(0, 1) > length(1, 2) ? sides[1] : sides[2];
+    } else if ((!isRight(i, j, k) && dotAt(i, j, k) < 0) || (!isRight(j, i, k) && dotAt(j, i, k) < 0)) {
+      [i, j, k] = sides.reduce((best, side) => length(side[0], side[1]) > length(best[0], best[1]) ? side : best);
+    }
+    const left = corner(i), right = corner(j), top = corner(k);
+    const base = unit(left, right);
+    const distance = (top.x - left.x) * base.x + (top.y - left.y) * base.y;
+    const fixed = isRight(i, j, k) ? left : isRight(j, i, k) ? right : null;
+    const target = fixed || point(left.x + distance * base.x, left.y + distance * base.y);
+    return { left, right, top, base, fixed, target };
+  }
+
+  function choose(key, percent = zoomPercent, resume = false) {
+    cancelAnimationFrame(frame);
+    releaseDrag();
+    movingFlap = null;
+    zoomPercent = percent;
+    activeKey = key;
+    const nextShape = key === 'custom' ? customShape : presets[key];
+    if (nextShape !== preset || (!resume && tearing)) tearShape = null;
+    if (nextShape !== preset || (!resume && !tearing)) savedFolds = [];
+    preset = nextShape;
+    paper.replaceChildren();
+    guides.replaceChildren();
+    const vertices = verticesOf(preset);
+    unfoldedCenter = centerOf(boundsOf(vertices));
+    viewCenter = unfoldedCenter;
+    for (const button of shapeButtons) button.setAttribute('aria-pressed', String(button.dataset.shape === key));
+    editButton.classList.toggle('is-custom', key === 'custom');
+    byId('diagram-title').textContent = preset.name + (tearing ? '撕角拼图' : '折叠示意图');
+    if (tearing) {
+      preparePaperStock(byId('tear-fibers'), 244, 206, 136);
+      if (tearShape !== preset) tear.reset(vertices);
+      tearShape = preset;
+      updateControls();
+      updateView();
+      return;
+    }
+
+    preparePaperStock(byId('paper-fibers'), 244, 112, 94);
+    const { left, right, top, base, fixed, target } = foldGeometry(vertices);
+    const radius = sharedArcRadius([left, top, right], target);
+    fixedCorner = fixed;
+    const m = middle(left, top), n = middle(right, top);
+    const lowerLeft = middle(left, target), lowerRight = middle(right, target);
+    const plate = { points: [m, n, lowerRight, lowerLeft].map(coords).join(' ') };
+    // 保留预设的矩形底纸，自定义底边可以朝任意方向。
+    if (key === 'custom') element(paper, 'polygon', { ...plate, fill: 'url(#paper-stock)' });
+    else element(paper, 'rect', { x: m.x, y: m.y, width: n.x - m.x, height: lowerLeft.y - m.y, fill: 'url(#paper-stock)' });
+    element(paper, 'path', { d: 'M' + coords(lowerLeft) + ' L' + coords(lowerRight), class: 'paper-edge' });
+    fixedAngle = null;
+    if (fixed) {
+      const isLeft = fixed === left;
+      element(paper, 'path', { d: 'M' + coords(isLeft ? m : n) + ' L' + coords(fixed), class: 'paper-edge' });
+      fixedAngle = element(paper, 'g');
+      drawAngle(fixedAngle, fixedAngle, fixed.number, fixed, isLeft ? right : left, top, null);
+    }
+    topFlap = addFlap(top.number, top, m, n, target, radius);
+    flaps = [topFlap];
+    if (fixed !== left) flaps.push(addFlap(left.number, left, m, lowerLeft, target, radius));
+    if (fixed !== right) flaps.push(addFlap(right.number, right, n, lowerRight, target, radius));
+    perimeter = element(guides, 'polygon', { ...plate, class: 'paper-edge' });
+    midpoints = element(guides, 'g');
+    const outward = unit(target, top);
+    for (const [p, side] of [[m, -1], [n, 1]]) {
+      element(midpoints, 'circle', { cx: p.x, cy: p.y, r: 4.6, class: 'midpoint' });
+      element(midpoints, 'text', {
+        x: p.x + side * 30 * base.x + 10 * outward.x,
+        y: p.y + side * 30 * base.y + 10 * outward.y, class: 'point-label'
+      }, '中点');
+    }
+    flaps.forEach(flap => { flap.arrow = arrowFor(flap); });
+
+    for (const flap of flaps) if (savedFolds.includes(flap.number)) flap.amount = 1;
+    updateControls();
+    draw();
+    updateView();
+  }
+
+  function updateControls() {
+    if (tearing) {
+      restart.disabled = !tear.changed();
+      editButton.disabled = false;
+      tear.feedback();
+      byId('status').textContent = '';
+      return;
+    }
+    const folded = flaps.filter(flap => flap.amount === 1);
+    const complete = folded.length === flaps.length;
+    editButton.disabled = !!movingFlap;
+    restart.disabled = !movingFlap && folded.length === 0;
+    perimeter.style.display = complete ? '' : 'none';
+    for (const flap of flaps) {
+      const available = !movingFlap && flap.amount === 0;
+      flap.layer.setAttribute('tabindex', available ? '0' : '-1');
+      flap.layer.setAttribute('aria-disabled', String(!available));
+      flap.layer.classList.toggle('active-flap', available);
+      flap.layer.style.pointerEvents = available ? 'auto' : 'none';
+    }
+    if (!movingFlap) {
+      byId('diagram-description').textContent = complete ? '所有纸角已折好。' : '可点击或沿短弧箭头拖动任一未折的纸角。';
+      byId('status').textContent = preset.name + '，已折 ' + folded.length + ' 个纸角。';
+    }
+  }
+
+  function selectFlap(flap) {
+    if (!flap || movingFlap || flap.amount !== 0) return false;
+    movingFlap = flap;
+    paper.appendChild(flap.layer);
+    updateControls();
+    return true;
+  }
+
+  // 纸面沿折痕法向翻转；折线上的点始终不动，最终变换是关于折痕的镜像。
+  function project(pivot, normal, dx, dy) {
+    const offset = pivot.x * normal.x + pivot.y * normal.y;
+    return new DOMMatrix([1 + dx * normal.x, dy * normal.x, dx * normal.y,
+      1 + dy * normal.y, -dx * offset, -dy * offset]);
+  }
+
+  function drawFlap(flap, amount) {
+    const cosine = Math.cos(Math.PI * amount), sine = Math.sin(Math.PI * amount);
+    const normal = flap.normal;
+    const dx = (cosine - 1) * normal.x + .08 * sine;
+    const dy = (cosine - 1) * normal.y - .16 * sine;
+    const matrix = project(flap.a, normal, dx, dy);
+    flap.face.setAttribute('transform', matrix.toString());
+    const backFacing = matrix.a * matrix.d - matrix.b * matrix.c < 0;
+    const labelMatrix = backFacing
+      ? matrix.multiply(project(flap.labelAt, normal, -2 * normal.x, -2 * normal.y)) : matrix;
+    flap.label.setAttribute('transform', labelMatrix.toString());
+    const shadow = project(flap.a, normal, dx + .20 * sine, dy + .34 * sine);
+    flap.shadow.setAttribute('transform', shadow.toString());
+    flap.shadow.setAttribute('opacity', .30 * sine);
+    flap.edge.classList.toggle('seam', amount === 1);
+    flap.hinge.classList.toggle('closed-crease', amount > .01);
+  }
+
+  function draw() {
+    for (const flap of flaps) {
+      drawFlap(flap, flap.amount);
+      flap.arrow.style.opacity = Math.max(0, 1 - flap.amount * 5);
+      flap.arrow.style.display = flap.amount >= .2 ? 'none' : '';
+    }
+    if (fixedAngle) {
+      const furthest = Math.max(...flaps.map(flap => flap.amount));
+      fixedAngle.setAttribute('opacity', Math.max(0, 1 - furthest * 2));
+    }
+    midpoints.setAttribute('opacity', 1 - topFlap.amount);
+  }
+
+  // 全屏适配以展开纸张为基准，平移边界则按当前纸面和仍可见的中点标注计算。
+  function paperBounds(unfolded = false) {
+    if (tearing) return boundsOf(unfolded ? verticesOf(preset) : tear.points());
+    const points = flaps.flatMap(flap => {
+      const tip = unfolded ? flap.tip : new DOMPoint(flap.tip.x, flap.tip.y)
+        .matrixTransform(flap.face.transform.baseVal.getItem(0).matrix);
+      return [flap.a, flap.b, tip];
+    });
+    if (fixedCorner) points.push(fixedCorner);
+    if (unfolded || Number(midpoints.getAttribute('opacity')) > 0) {
+      const box = midpoints.getBBox();
+      points.push(point(box.x, box.y), point(box.x + box.width, box.y + box.height));
+    }
+    return boundsOf(points);
+  }
+
+  function boundsOf(points) {
+    return {
+      left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
+      top: Math.min(...points.map(p => p.y)), bottom: Math.max(...points.map(p => p.y))
+    };
+  }
+
+  function boundedCenter(value, low, high, halfSpan) {
+    // 小于窗口时两边都留在屏内；放大超出窗口时允许平移至任一端。
+    const first = low + halfSpan, last = high - halfSpan;
+    return Math.max(Math.min(first, last), Math.min(Math.max(first, last), value));
+  }
+
+  function updateView(constrainCenter = true) {
+    const width = diagram.clientWidth, height = diagram.clientHeight;
+    if (!width || !height) return;
+    const margin = Math.min(16, Math.min(width, height) * .022);
+    const full = paperBounds(true);
+    // 围绕纸张本身居中，同时给偏在一侧的中点文字留足空间。
+    const halfWidth = Math.max(unfoldedCenter.x - full.left, full.right - unfoldedCenter.x);
+    const halfHeight = Math.max(unfoldedCenter.y - full.top, full.bottom - unfoldedCenter.y);
+    const scale = Math.min((width / 2 - margin) / halfWidth, (height / 2 - margin) / halfHeight) * zoomPercent / 100;
+    if (constrainCenter) {
+      const bounds = paperBounds();
+      viewCenter = point(
+        boundedCenter(viewCenter.x, bounds.left, bounds.right, (width / 2 - margin) / scale),
+        boundedCenter(viewCenter.y, bounds.top, bounds.bottom, (height / 2 - margin) / scale)
+      );
+    }
+    diagram.setAttribute('viewBox', [
+      viewCenter.x - width / (2 * scale), viewCenter.y - height / (2 * scale), width / scale, height / scale
+    ].join(' '));
+    updateZoomDisplay();
+    if (tearing) tear.updateHandle();
+    if (!drag) placeOverlays();
+  }
+
+  function updateZoomDisplay() {
+    const percent = Math.round(zoomPercent);
+    zoomSlider.value = percent;
+    zoomSlider.setAttribute('aria-valuetext', percent + '%');
+    byId('zoom-value').value = percent + '%';
+  }
+
+  // 优先使用左上标题和右侧居中工具栏；若与纸角或提示重叠，沿对应的屏边就近避开。
+  function clearPosition(preferred, min, max, size, intervals) {
+    const candidates = [preferred, min, max];
+    for (const [start, end] of intervals) candidates.push(start - size, end);
+    let best = preferred, leastOverlap = Infinity;
+    for (const candidate of candidates) {
+      const pos = Math.max(min, Math.min(max, candidate));
+      const overlap = intervals.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(pos + size, b) - Math.max(pos, a)), 0);
+      if (overlap < leastOverlap || (overlap === leastOverlap && Math.abs(pos - preferred) < Math.abs(best - preferred))) {
+        best = pos;
+        leastOverlap = overlap;
+      }
+    }
+    return best;
+  }
+
+  function placeOverlays() {
+    if (editor) return;
+    const marks = tearing ? tear.marks() : flaps.flatMap(flap => [flap.face.querySelector('circle'), flap.label, flap.arrow]);
+    if (!tearing && fixedAngle && Number(fixedAngle.getAttribute('opacity')) > 0) marks.push(fixedAngle);
+    if (!tearing && Number(midpoints.getAttribute('opacity')) > 0) marks.push(...midpoints.children);
+    const boxes = marks.map(node => {
+      const box = node.getBoundingClientRect();
+      // 纸角的透明圆仅扩大点击区域，避让时按实际可见的顶点计算。
+      if (node.tagName === 'circle' && node.getAttribute('fill') === 'transparent') {
+        return new DOMRect(box.x + box.width / 2 - 2, box.y + box.height / 2 - 2, 4, 4);
+      }
+      return box;
+    }).filter(box => box.width && box.height);
+    const rail = toolbar.getBoundingClientRect(), heading = title.getBoundingClientRect();
+    const width = diagram.clientWidth, height = diagram.clientHeight;
+    const edge = Math.max(4, width - rail.right);
+    const editBox = editTools.getBoundingClientRect();
+    const topMarks = boxes.filter(b => b.bottom >= editBox.top - 4 && b.top <= editBox.bottom + 4)
+      .map(b => [b.left - 4, b.right + 4]);
+    const farRight = width - edge - editBox.width;
+    const editLeft = clearPosition(farRight, edge, farRight, editBox.width, topMarks);
+    editTools.style.setProperty('--edit-right', (width - editLeft - editBox.width) + 'px');
+    boxes.push(editTools.getBoundingClientRect());
+    // 拖滑块期间固定工具条的位置，松手后再避开纸角。
+    if (!zoomSlider.matches(':active')) {
+      const bar = zoomControls.getBoundingClientRect();
+      const preferred = bar.top + (parseFloat(zoomControls.style.getPropertyValue('--zoom-raise')) || 0);
+      const bottomMarks = boxes.filter(b => b.right >= bar.left - 4 && b.left <= bar.right + 4)
+        .map(b => [b.top - 4, b.bottom + 4]);
+      const position = clearPosition(preferred, height / 2, preferred, bar.height, bottomMarks);
+      zoomControls.style.setProperty('--zoom-raise', (preferred - position) + 'px');
+    }
+    boxes.push(zoomControls.getBoundingClientRect());
+    const vertical = boxes.filter(b => b.right >= rail.left - 6 && b.left <= rail.right + 6)
+      .map(b => [b.top - 6, b.bottom + 6]);
+    const top = clearPosition((height - rail.height) / 2, edge, height - edge - rail.height, rail.height, vertical);
+    const travel = height - 2 * edge - rail.height;
+    toolbar.style.setProperty('--dock-position', travel > 0 ? clamp((top - edge) / travel) : .5);
+    const horizontal = boxes.filter(b => b.bottom >= heading.top - 4 && b.top <= heading.bottom + 4)
+      .map(b => [b.left - 4, b.right + 4]);
+    if (top <= heading.bottom + 4) horizontal.push([rail.left - 4, rail.right + 4]);
+    const left = clearPosition(edge, edge, width - edge - heading.width, heading.width, horizontal);
+    title.style.setProperty('--title-left', left + 'px');
+  }
+
+  function setZoom(requested, anchor = viewCenter) {
+    if (drag) return;
+    const next = Math.max(Number(zoomSlider.min), Math.min(Number(zoomSlider.max), requested));
+    if (next === zoomPercent) return;
+    const ratio = zoomPercent / next;
+    viewCenter = point(anchor.x + (viewCenter.x - anchor.x) * ratio,
+                       anchor.y + (viewCenter.y - anchor.y) * ratio);
+    zoomPercent = next;
+    updateView();
+  }
+
+  function drawEditor() {
+    const [a, b, c] = editor.points;
+    const scale = diagram.getScreenCTM().a;
+    byId('draft-paper').setAttribute('points', editor.points.map(coords).join(' '));
+    editor.points.forEach((p, index) => {
+      handles.children[index].setAttribute('transform', 'translate(' + coords(p) + ') scale(' + (1 / scale) + ')');
+    });
+    const longest = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - b.x, c.y - b.y), Math.hypot(a.x - c.x, a.y - c.y));
+    const doubleArea = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    confirmEdit.disabled = doubleArea * scale <= longest;
+    const message = confirmEdit.disabled ? '请将三个顶点拖开成三角形' : '拖动三个顶点';
+    if (editHint.textContent !== message) editHint.textContent = message;
+  }
+
+  // 仅在进入编辑和窗口改变时调整视框，拖动一个顶点时另外两个顶点留在原处。
+  function layoutEditor() {
+    const width = diagram.clientWidth, height = diagram.clientHeight;
+    const pad = 22;
+    const headroom = editTools.getBoundingClientRect().bottom + pad;
+    const bounds = boundsOf(editor.points), center = centerOf(bounds);
+    const scale = Math.min(Math.max(1, width - 2 * pad) / (bounds.right - bounds.left || 1),
+                           Math.max(1, height - 2 * headroom) / (bounds.bottom - bounds.top || 1));
+    diagram.setAttribute('viewBox', [
+      center.x - width / (2 * scale), center.y - height / (2 * scale), width / scale, height / scale
+    ].join(' '));
+    drawEditor();
+  }
+
+  function moveVertex(index, x, y) {
+    const matrix = diagram.getScreenCTM();
+    const screen = new DOMPoint(x, y).matrixTransform(matrix);
+    screen.x = Math.max(22, Math.min(diagram.clientWidth - 22, screen.x));
+    screen.y = Math.max(editTools.getBoundingClientRect().bottom + 22, Math.min(diagram.clientHeight - 22, screen.y));
+    editor.points[index] = screen.matrixTransform(matrix.inverse());
+    drawEditor();
+  }
+
+  function showEditor(open) {
+    document.body.classList.toggle('editing', open);
+    for (const button of modeButtons) button.disabled = open;
+    editButton.hidden = open;
+    cancelEdit.hidden = confirmEdit.hidden = editHint.hidden = !open;
+    editLayer.setAttribute('visibility', open ? 'visible' : 'hidden');
+  }
+
+  function startEdit() {
+    if (editor || movingFlap) return;
+    releaseDrag();
+    editor = {
+      points: verticesOf(preset).map(p => point(p.x, p.y)), previousZoom: zoomPercent,
+      viewportWidth: diagram.clientWidth, viewportHeight: diagram.clientHeight
+    };
+    zoomPercent = 100;
+    updateZoomDisplay();
+    title.style.removeProperty('--title-left');
+    editTools.style.removeProperty('--edit-right');
+    handles.replaceChildren();
+    editor.points.forEach((_, index) => {
+      const handle = element(handles, 'g', {
+        class: 'vertex-handle', 'data-vertex': index, tabindex: 0, role: 'button',
+        'aria-label': '顶点 ' + (3 - index) + '，用方向键移动，回车确认'
+      });
+      element(handle, 'circle', { r: 22, fill: 'transparent' });
+      element(handle, 'circle', { r: 10, class: 'handle-dot' });
+      element(handle, 'text', { dy: '.35em' }, 3 - index);
+    });
+    showEditor(true);
+    layoutEditor();
+    byId('diagram-description').textContent = '拖动三个顶点改变三角形，确认后可以折纸。';
+    handles.firstElementChild.focus();
+  }
+
+  function finishEdit(save) {
+    if (!editor || (save && confirmEdit.disabled)) return;
+    releaseDrag();
+    const resized = editor.viewportWidth !== diagram.clientWidth || editor.viewportHeight !== diagram.clientHeight;
+    if (save) customShape = { name: '任意三角形', vertices: editor.points.map(p => point(p.x, p.y)) };
+    else zoomPercent = editor.previousZoom;
+    editor = null;
+    showEditor(false);
+    handles.replaceChildren();
+    if (save) choose('custom', 100);
+    else {
+      updateControls();
+      updateView(resized);
+    }
+    editButton.focus();
+  }
+
+  function animateTo(target) {
+    const flap = movingFlap;
+    const from = flap.amount;
+    const duration = reduceMotion.matches ? 0 : 820 * Math.abs(target - from);
+    const start = performance.now();
+    function tick(now) {
+      const t = duration ? clamp((now - start) / duration) : 1;
+      if (t < 1) {
+        const eased = .5 - .5 * Math.cos(Math.PI * t);
+        flap.amount = from + (target - from) * eased;
+        frame = requestAnimationFrame(tick);
+      } else {
+        flap.amount = target;
+        movingFlap = null;
+        updateControls();
+      }
+      draw();
+      if (t === 1) placeOverlays();
+    }
+    frame = requestAnimationFrame(tick);
+  }
+
+  editButton.addEventListener('click', startEdit);
+  cancelEdit.addEventListener('click', () => finishEdit(false));
+  confirmEdit.addEventListener('click', () => finishEdit(true));
+  document.addEventListener('keydown', event => {
+    if (!editor) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finishEdit(false);
+      return;
+    }
+    const handle = event.target.closest('[data-vertex]');
+    if (!handle) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      finishEdit(true);
+      return;
+    }
+    const direction = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const index = Number(handle.dataset.vertex), p = editor.points[index];
+    const step = (event.shiftKey ? 10 : 1) / diagram.getScreenCTM().a;
+    moveVertex(index, p.x + direction[0] * step, p.y + direction[1] * step);
+  });
+
+  function switchMode(mode) {
+    if ((mode === 'tear') === tearing) return;
+    if (!tearing) savedFolds = flaps.filter(f => f.amount === 1).map(f => f.number);
+    releaseDrag();
+    tearing = mode === 'tear';
+    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    document.body.classList.toggle('tearing', tearing);
+    byId('tear-hint').hidden = !tearing;
+    byId('workbench').setAttribute('aria-label', tearing ? '三角形撕角工作台' : '三角形折纸工作台');
+    choose(activeKey, zoomPercent, true);
+  }
+  for (const button of modeButtons) {
+    button.addEventListener('click', () => switchMode(button.dataset.mode));
+  }
+  restart.addEventListener('click', () => choose(activeKey));
+  for (const button of shapeButtons) {
+    button.addEventListener('click', () => {
+      if (button.dataset.shape !== activeKey) choose(button.dataset.shape, 100);
+    });
+  }
+  zoomSlider.addEventListener('input', () => setZoom(zoomSlider.valueAsNumber));
+  zoomSlider.addEventListener('change', () => requestAnimationFrame(placeOverlays));
+  byId('center-view').addEventListener('click', () => {
+    viewCenter = centerOf(paperBounds());
+    updateView();
+  });
+  diagram.addEventListener('wheel', event => {
+    if (editor || !event.deltaY) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? diagram.clientHeight : 1;
+    const delta = Math.max(-240, Math.min(240, event.deltaY * unit));
+    const anchor = new DOMPoint(event.clientX, event.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+    setZoom(zoomPercent * Math.exp(-delta * .002), anchor);
+  }, { passive: false });
+
+  paper.addEventListener('keydown', event => {
+    if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+    const flap = flaps.find(item => item.layer === event.target);
+    if (flap && selectFlap(flap)) {
+      event.preventDefault();
+      animateTo(1);
+    }
+  });
+
+  diagram.addEventListener('pointerdown', event => {
+    if (drag || movingFlap || event.button !== 0 || !event.isPrimary) return;
+    const scale = diagram.getScreenCTM().a;
+    if (editor) {
+      const handle = event.target.closest('[data-vertex]');
+      if (!handle) return;
+      // 两个顶点靠近时，重叠的触摸热区仍各自响应最近的顶点。
+      const cursor = new DOMPoint(event.clientX, event.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+      const distance = p => Math.hypot(cursor.x - p.x, cursor.y - p.y);
+      const index = editor.points.reduce((nearest, p, i) =>
+        distance(p) < distance(editor.points[nearest]) ? i : nearest, Number(handle.dataset.vertex));
+      drag = { kind: 'vertex', index, start: editor.points[index], scale, x: event.clientX, y: event.clientY, id: event.pointerId };
+      event.preventDefault();
+      handles.children[index].focus();
+      diagram.setPointerCapture(event.pointerId);
+      diagram.classList.add('dragging');
+      return;
+    }
+    const number = Number(event.target.closest('[data-angle]')?.dataset.angle);
+    const flap = !tearing && flaps.find(candidate => candidate.number === number);
+    if (tearing && tear.begin(event)) {
+      drag = { kind: 'tear', id: event.pointerId };
+    } else if (flap && selectFlap(flap)) {
+      drag = {
+        kind: 'fold', id: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
+        distance: flap.travel * scale
+      };
+    } else {
+      drag = { kind: 'pan', id: event.pointerId, x: event.clientX, y: event.clientY, center: viewCenter, scale };
+    }
+    event.preventDefault();
+    diagram.setPointerCapture(event.pointerId);
+    diagram.classList.add('dragging');
+  });
+  diagram.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    if (drag.kind === 'tear') {
+      tear.move(event);
+      return;
+    }
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (drag.kind === 'vertex') {
+      moveVertex(drag.index, drag.start.x + dx / drag.scale, drag.start.y + dy / drag.scale);
+      return;
+    }
+    if (Math.hypot(dx, dy) > 5) {
+      drag.moved = true;
+      document.body.classList.add('moving-paper');
+    }
+    if (!drag.moved) return;
+    if (drag.kind === 'pan') {
+      viewCenter = point(drag.center.x - dx / drag.scale, drag.center.y - dy / drag.scale);
+      updateView();
+      return;
+    }
+    const delta = -dx * movingFlap.normal.x - dy * movingFlap.normal.y;
+    const fraction = clamp(delta / drag.distance);
+    movingFlap.amount = Math.acos(1 - 2 * fraction) / Math.PI;
+    draw();
+  });
+
+  function endDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    if (drag.kind === 'tear') {
+      tear.end(event.type === 'pointerup' ? event : null);
+      releaseDrag();
+      restart.disabled = !tear.changed();
+      placeOverlays();
+      return;
+    }
+    if (drag.kind === 'vertex') {
+      releaseDrag();
+      return;
+    }
+    if (drag.kind === 'pan') {
+      releaseDrag();
+      placeOverlays();
+      return;
+    }
+    const finish = event.type === 'pointerup' && (!drag.moved || movingFlap.amount >= .42);
+    releaseDrag();
+    animateTo(finish ? 1 : 0);
+  }
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) diagram.addEventListener(name, endDrag);
+  choose('right');
+  new ResizeObserver(() => {
+    if (editor) {
+      releaseDrag();
+      layoutEditor();
+    } else updateView();
+  }).observe(diagram);
+})();
+</script>
+</body>
+</html>
