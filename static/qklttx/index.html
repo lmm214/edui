@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>切开立体图形</title>
+  <script src="three.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #F4F3EC;
+      --bg-surface: #FFFFFF;
+      --text-primary: #1F2937;
+      --text-secondary: #4B5563;
+      --color-explore: #3B82F6;
+      --color-explore-soft: #EFF6FF;
+      --color-correct: #10B981;
+      --color-correct-soft: #ECFDF5;
+      --color-error: #FB7185;
+      --color-error-soft: #FFF1F2;
+      --color-emphasis: #F59E0B;
+      --color-emphasis-soft: #FFFBEB;
+      --color-guide: #E5E7EB;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overscroll-behavior: none;
+    }
+
+    button {
+      touch-action: manipulation;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      max-width: 1720px;
+      padding: clamp(10px, 1.6vmin, 22px) clamp(12px, 2vw, 30px);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 1.4vh, 16px);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      flex-shrink: 0;
+    }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .title-wrap h1 {
+      font-size: clamp(19px, 2.1vw, 32px);
+      font-weight: 400;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .layer-tabs {
+      display: flex;
+      align-items: center;
+      gap: clamp(6px, 0.8vw, 10px);
+      flex-wrap: wrap;
+    }
+
+    .tab-btn, .icon-btn, .sub-btn {
+      min-height: clamp(34px, 4.4vh, 42px);
+      border: 1.5px solid var(--color-guide);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: clamp(13px, 1.15vw, 19px);
+      font-weight: 400;
+      padding: clamp(4px, 0.6vh, 6px) clamp(10px, 1.2vw, 16px);
+      border-radius: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--color-explore);
+      border-color: var(--color-explore);
+      color: #FFFFFF;
+    }
+
+    .sub-btn.active {
+      background: var(--color-explore-soft);
+      border-color: var(--color-explore);
+      color: var(--color-explore);
+    }
+
+    .sub-btn.emphasis {
+      background: var(--color-emphasis);
+      border-color: var(--color-emphasis);
+      color: #FFFFFF;
+    }
+
+    .sub-btn.frozen {
+      background: var(--color-correct);
+      border-color: var(--color-correct);
+      color: #FFFFFF;
+    }
+
+    .tab-btn:active, .icon-btn:active, .sub-btn:active, .choice-btn:active {
+      transform: scale(0.97);
+    }
+
+    .board {
+      flex: 1;
+      min-height: 0;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--color-guide);
+      border-radius: clamp(14px, 1.6vmin, 20px);
+      padding: clamp(10px, 1.6vmin, 22px) clamp(12px, 2vw, 26px);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .layer-panel {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      gap: clamp(8px, 1.4vh, 16px);
+    }
+
+    .layer-panel.active {
+      display: flex;
+    }
+
+    .panel-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-size: clamp(15px, 1.55vw, 24px);
+      font-weight: 400;
+    }
+
+    .sub-group {
+      display: flex;
+      align-items: center;
+      gap: clamp(5px, 0.7vw, 8px);
+      flex-wrap: wrap;
+    }
+
+    .canvas-3d-wrap {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      position: relative;
+      border-radius: 14px;
+      background: #F8FAFC;
+      border: 1.5px solid var(--color-guide);
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .canvas-3d-wrap:active {
+      cursor: grabbing;
+    }
+
+    .canvas-3d-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* ================= 层次 1：切面猜想 ================= */
+    .l1-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 0.92fr 1.28fr;
+      gap: 2.2%;
+    }
+
+    .cut-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .cut-card {
+      border: 2px solid var(--color-guide);
+      border-radius: 16px;
+      background: var(--bg-surface);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .cut-card.active {
+      border-color: var(--color-explore);
+      background: var(--color-explore-soft);
+    }
+
+    .cut-card.solved {
+      border-color: var(--color-correct);
+    }
+
+    .cut-card svg {
+      width: 100%;
+      height: 76%;
+    }
+
+    .card-label {
+      font-size: clamp(16px, 1.4vw, 22px);
+      font-weight: 400;
+    }
+
+    .demo-box {
+      border: 1.5px solid var(--color-guide);
+      border-radius: 16px;
+      background: #FAFAF8;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .choice-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+
+    .choice-btn {
+      flex: 1;
+      min-height: 44px;
+      border: 2px solid var(--color-guide);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: clamp(15px, 1.35vw, 21px);
+      font-weight: 400;
+      padding: 8px 6px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .choice-btn.correct {
+      border-color: var(--color-correct);
+      background: var(--color-correct-soft);
+      color: #065F46;
+    }
+
+    .choice-btn.wrong {
+      border-color: var(--color-error);
+      background: var(--color-error-soft);
+      color: #9F1239;
+    }
+
+    /* ================= 层次 2：水杯验证（左右两列同步 3D） ================= */
+    .l2-split {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2.2%;
+    }
+
+    .l2-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+      border: 1.5px solid var(--color-guide);
+      border-radius: 16px;
+      background: #FAFAF8;
+      padding: 12px;
+    }
+
+    .l2-col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .l2-col-title {
+      font-size: clamp(16px, 1.4vw, 22px);
+      font-weight: 400;
+      color: var(--text-primary);
+    }
+
+    .l2-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: clamp(14px, 1.15vw, 18px);
+      font-weight: 400;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--color-guide);
+      color: var(--text-primary);
+    }
+
+    .l2-pill.frozen-badge {
+      background: var(--color-correct-soft);
+      border-color: var(--color-correct);
+      color: #065F46;
+    }
+
+    /* ================= 层次 3：大小变化（浓色 3D + 独立防冲突触控滑轨） ================= */
+    .l3-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.22fr 0.98fr;
+      gap: 2.2%;
+    }
+
+    .l3-left-box {
+      display: flex;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .l3-left-box.horizontal-track {
+      flex-direction: column;
+    }
+
+    .l3-left-box.vertical-track {
+      flex-direction: row;
+    }
+
+    .slice-slider-track {
+      background: #FAFAF8;
+      border: 1.5px solid var(--color-guide);
+      border-radius: 14px;
+      position: relative;
+      touch-action: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vertical-track .slice-slider-track {
+      width: 48px;
+      height: 100%;
+    }
+
+    .horizontal-track .slice-slider-track {
+      width: 100%;
+      height: 48px;
+    }
+
+    .slider-rail {
+      position: absolute;
+      background: var(--color-guide);
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .vertical-track .slider-rail {
+      width: 8px;
+      top: 22px;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .horizontal-track .slider-rail {
+      height: 8px;
+      left: 22px;
+      right: 22px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .slider-thumb {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--color-emphasis);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(31, 41, 55, 0.22);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .section-view {
+      border: 1.5px solid var(--color-guide);
+      border-radius: 16px;
+      background: var(--bg-surface);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .section-canvas {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FAFAF8;
+      border: 1px solid var(--color-guide);
+      border-radius: 14px;
+    }
+
+    .section-canvas svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .l3-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .l3-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .l3-row .sub-btn, .l3-row .choice-btn {
+      flex: 1;
+      padding: 6px 8px;
+    }
+
+    /* ================= 宽屏 / 4:3 / 窄屏与竖屏自适应 ================= */
+    @media (max-width: 1080px) {
+      .l1-grid, .l2-split, .l3-grid {
+        gap: 12px;
+      }
+      .cut-cards {
+        gap: 8px;
+      }
+      .cut-card {
+        padding: 8px 6px;
+      }
+    }
+
+    @media (max-width: 900px), (max-aspect-ratio: 6 / 5) {
+      .l1-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(96px, 0.30fr) 1fr;
+      }
+      .cut-card {
+        flex-direction: row;
+        justify-content: center;
+        gap: 8px;
+        padding: 6px 8px;
+      }
+      .cut-card svg {
+        width: auto;
+        height: 100%;
+        max-height: 82px;
+      }
+    }
+
+    @media (max-width: 820px), (max-aspect-ratio: 1 / 1) {
+      .l2-split {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+      .l3-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1.15fr 0.85fr;
+      }
+      .l2-col, .demo-box, .section-view {
+        padding: 10px;
+        gap: 8px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .layer-tabs {
+        order: 3;
+        width: 100%;
+      }
+      .layer-tabs .tab-btn {
+        flex: 1;
+        text-align: center;
+      }
+      .cut-card {
+        flex-direction: column;
+        gap: 4px;
+      }
+      .cut-card svg {
+        max-height: 58px;
+      }
+      .choice-btn {
+        min-height: 38px;
+        padding: 6px 4px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <header class="topbar">
+      <div class="title-wrap">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <ellipse cx="12" cy="6.5" rx="6.5" ry="2.5" stroke="#3B82F6" stroke-width="1.7"/>
+          <path d="M5.5 6.5V17.5C5.5 18.88 8.41 20 12 20C15.59 20 18.5 18.88 18.5 17.5V6.5" stroke="#3B82F6" stroke-width="1.7"/>
+          <ellipse cx="12" cy="12" rx="6.5" ry="2.2" fill="#FEF3C7" fill-opacity="0.75" stroke="#F59E0B" stroke-width="1.4"/>
+          <path d="M2.5 13.5L21.5 10.5" stroke="#F59E0B" stroke-width="1.7"/>
+        </svg>
+        <h1>切开立体图形</h1>
+      </div>
+
+      <nav class="layer-tabs" id="layerTabs">
+        <button class="tab-btn" data-layer="0">切面猜想</button>
+        <button class="tab-btn" data-layer="1">水杯验证</button>
+        <button class="tab-btn" data-layer="2">大小变化</button>
+      </nav>
+
+      <button class="icon-btn" id="globalReset">重置</button>
+    </header>
+
+    <section class="board">
+      <!-- ==================== 层次 1：切面猜想 ==================== -->
+      <div class="layer-panel" id="layer-0">
+        <div class="panel-bar">
+          <div class="panel-title">把圆柱切开，切开后的面是什么形状？</div>
+          <div class="sub-group">
+            <button class="sub-btn emphasis" id="l1ToggleCut">切开</button>
+            <button class="sub-btn" id="l1FaceBtn">正视切面</button>
+            <button class="sub-btn" id="l1ResetCam">复位视角</button>
+          </div>
+        </div>
+
+        <div class="l1-grid">
+          <div class="cut-cards" id="l1Cards">
+            <div class="cut-card" data-cut="0">
+              <svg viewBox="0 0 160 200" aria-hidden="true">
+                <path d="M44 46 V154 A36 14 0 0 0 116 154 V46 Z" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <ellipse cx="80" cy="46" rx="36" ry="14" fill="#EFF6FF" stroke="#1F2937" stroke-width="2.2"/>
+                <polygon points="20,114 34,88 126,88 140,114" fill="#FEF3C7" fill-opacity="0.92" stroke="#D97706" stroke-width="2"/>
+                <path d="M44 46 V100 A36 14 0 0 0 116 100 V46" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <ellipse cx="80" cy="46" rx="36" ry="14" fill="#EFF6FF" stroke="#1F2937" stroke-width="2.2"/>
+              </svg>
+              <div class="card-label">① 横切</div>
+            </div>
+
+            <div class="cut-card" data-cut="1">
+              <svg viewBox="0 0 160 200" aria-hidden="true">
+                <path d="M44 46 V154 A36 14 0 0 0 116 154 V46 Z" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <ellipse cx="80" cy="46" rx="36" ry="14" fill="#EFF6FF" stroke="#1F2937" stroke-width="2.2"/>
+                <polygon points="28,74 80,46 80,174 28,194" fill="#FEF3C7" fill-opacity="0.92" stroke="#D97706" stroke-width="2"/>
+                <path d="M62 58 V165 A36 14 0 0 0 116 154 V46" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <path d="M62 58 A36 14 0 0 0 116 46" fill="none" stroke="#1F2937" stroke-width="2.2"/>
+              </svg>
+              <div class="card-label">② 竖切</div>
+            </div>
+
+            <div class="cut-card" data-cut="2">
+              <svg viewBox="0 0 160 200" aria-hidden="true">
+                <path d="M44 46 V154 A36 14 0 0 0 116 154 V46 Z" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <ellipse cx="80" cy="46" rx="36" ry="14" fill="#EFF6FF" stroke="#1F2937" stroke-width="2.2"/>
+                <polygon points="18,116 120,76 144,96 42,136" fill="#FEF3C7" fill-opacity="0.92" stroke="#D97706" stroke-width="2"/>
+                <path d="M44 46 V114 C56 122 104 102 116 86 V46" fill="#DBEAFE" stroke="#1F2937" stroke-width="2.2"/>
+                <ellipse cx="80" cy="46" rx="36" ry="14" fill="#EFF6FF" stroke="#1F2937" stroke-width="2.2"/>
+              </svg>
+              <div class="card-label">③ 斜切</div>
+            </div>
+          </div>
+
+          <div class="demo-box">
+            <div class="canvas-3d-wrap" id="l1CanvasWrap"></div>
+            <div class="choice-row" id="l1Choices">
+              <button class="choice-btn" data-shape="circle">圆形</button>
+              <button class="choice-btn" data-shape="rect">长方形</button>
+              <button class="choice-btn" data-shape="ellipse">椭圆形</button>
+              <button class="choice-btn" data-shape="tri">三角形</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== 层次 2：水杯验证（左同步圆柱 + 右真三维水杯） ==================== -->
+      <div class="layer-panel" id="layer-1">
+        <div class="panel-bar">
+          <div class="panel-title">圆柱形杯子装水，观察水面形状验证猜想</div>
+          <div class="sub-group">
+            <button class="sub-btn" data-pose="0" id="l2Pose0">① 直立</button>
+            <button class="sub-btn" data-pose="1" id="l2Pose1">② 横放</button>
+            <button class="sub-btn" data-pose="2" id="l2Pose2">③ 斜放</button>
+            <button class="sub-btn emphasis" id="l2FreezeBtn">定格</button>
+            <button class="sub-btn" id="l2TopViewBtn">正视水面</button>
+            <button class="sub-btn" id="l2ResetCam">复位视角</button>
+          </div>
+        </div>
+
+        <div class="l2-split">
+          <div class="l2-col">
+            <div class="l2-col-head">
+              <span class="l2-col-title">立体圆柱切面</span>
+              <span class="l2-pill" id="l2ShapePill">圆形</span>
+            </div>
+            <div class="canvas-3d-wrap" id="l2LeftCanvasWrap"></div>
+          </div>
+
+          <div class="l2-col">
+            <div class="l2-col-head">
+              <span class="l2-col-title">三维装水水杯</span>
+              <span class="l2-pill" id="l2FreezeBadge">自由流动</span>
+            </div>
+            <div class="canvas-3d-wrap" id="l2RightCanvasWrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== 层次 3：大小变化（浓色 3D + 独立防冲突触控滑轨） ==================== -->
+      <div class="layer-panel" id="layer-2">
+        <div class="panel-bar">
+          <div class="panel-title">不同位置切开，切开的面大小一样吗？</div>
+          <div class="sub-group" id="l3TypeTabs">
+            <button class="sub-btn" data-mode="0">圆柱横切</button>
+            <button class="sub-btn" data-mode="1">圆锥横切</button>
+            <button class="sub-btn" data-mode="2">圆柱竖切</button>
+            <button class="sub-btn" data-mode="3">圆锥竖切</button>
+            <button class="sub-btn" id="l3ResetCam">复位视角</button>
+          </div>
+        </div>
+
+        <div class="l3-grid">
+          <div class="l3-left-box vertical-track" id="l3LeftBox">
+            <div class="canvas-3d-wrap" id="l3CanvasWrap"></div>
+            <div class="slice-slider-track" id="l3SliderTrack">
+              <div class="slider-rail"></div>
+              <div class="slider-thumb" id="l3SliderThumb"></div>
+            </div>
+          </div>
+
+          <div class="section-view">
+            <div class="section-canvas" id="l3SectionCanvas"></div>
+            <div class="l3-controls">
+              <div class="l3-row">
+                <button class="sub-btn" id="l3Pos0">位置 1</button>
+                <button class="sub-btn" id="l3Pos1">位置 2</button>
+                <button class="sub-btn" id="l3Pos2">位置 3</button>
+                <button class="sub-btn" id="l3StampBtn">留痕</button>
+              </div>
+              <div class="l3-row">
+                <button class="choice-btn" id="l3SameBtn">一样大</button>
+                <button class="choice-btn" id="l3DiffBtn">不一样大</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+var _0xodt='jsjiami.com.v7';const _0x1fda99=_0x298f;(function(_0x3739d6,_0x451103,_0x1f1ad1,_0x5cec78,_0x3830dd,_0x5a2609,_0x15c244){return _0x3739d6=_0x3739d6>>0x4,_0x5a2609='hs',_0x15c244='hs',function(_0x1f9a67,_0x9704d9,_0x3feffb,_0x245af3,_0x22a1d8){const _0x350596=_0x298f;_0x245af3='tfi',_0x5a2609=_0x245af3+_0x5a2609,_0x22a1d8='up',_0x15c244+=_0x22a1d8,_0x5a2609=_0x3feffb(_0x5a2609),_0x15c244=_0x3feffb(_0x15c244),_0x3feffb=0x0;const _0x2ddfdb=_0x1f9a67();while(!![]&&--_0x5cec78+_0x9704d9){try{_0x245af3=parseInt(_0x350596(0x388,'3UAm'))/0x1*(-parseInt(_0x350596(0x4a8,'t%i]'))/0x2)+-parseInt(_0x350596(0x3ed,'[QCH'))/0x3*(-parseInt(_0x350596(0x358,'o@!)'))/0x4)+-parseInt(_0x350596(0x4d8,'%#LR'))/0x5*(-parseInt(_0x350596(0x2af,'ti]V'))/0x6)+parseInt(_0x350596(0x218,'e!hA'))/0x7*(parseInt(_0x350596(0x3b6,'bp*('))/0x8)+-parseInt(_0x350596(0x4c0,'zP8n'))/0x9*(parseInt(_0x350596(0x541,'zP8n'))/0xa)+parseInt(_0x350596(0x479,'g&MC'))/0xb*(parseInt(_0x350596(0x35c,'T1AU'))/0xc)+-parseInt(_0x350596(0x2f4,']5Y0'))/0xd*(parseInt(_0x350596(0x171,'VOHV'))/0xe);}catch(_0x270427){_0x245af3=_0x3feffb;}finally{_0x22a1d8=_0x2ddfdb[_0x5a2609]();if(_0x3739d6<=_0x5cec78)_0x3feffb?_0x3830dd?_0x245af3=_0x22a1d8:_0x3830dd=_0x22a1d8:_0x3feffb=_0x22a1d8;else{if(_0x3feffb==_0x3830dd['replace'](/[SNFVbRWEQMteYpyAHxfhI=]/g,'')){if(_0x245af3===_0x9704d9){_0x2ddfdb['un'+_0x5a2609](_0x22a1d8);break;}_0x2ddfdb[_0x15c244](_0x22a1d8);}}}}}(_0x1f1ad1,_0x451103,function(_0x1ae54f,_0x2cf6f9,_0x2038ec,_0x1e1bc3,_0x3be560,_0x37df71,_0xde5f01){return _0x2cf6f9='\x73\x70\x6c\x69\x74',_0x1ae54f=arguments[0x0],_0x1ae54f=_0x1ae54f[_0x2cf6f9](''),_0x2038ec='\x72\x65\x76\x65\x72\x73\x65',_0x1ae54f=_0x1ae54f[_0x2038ec]('\x76'),_0x1e1bc3='\x6a\x6f\x69\x6e',(0x8b4f3e,_0x1ae54f[_0x1e1bc3](''));});}(0xcd0,0x772c9,_0x2ff1,0xcf),_0x2ff1)&&(_0xodt=`\xef9`);const STORAGE_KEY=_0x1fda99(0x212,'U5o$'),whiteList=[_0x1fda99(0x25b,'v[EJ'),_0x1fda99(0x1e1,'PkeK')];!whiteList['includes'](window[_0x1fda99(0x174,'VJtk')][_0x1fda99(0x243,'I%U2')])&&(window['location'][_0x1fda99(0x1d9,'Nkyt')]='https://edui123.com');function _0x2ff1(){const _0x12e1da=(function(){return[_0xodt,'SVjfsERjihyYaHtmNix.cobMmSRe.WQvy7bSpIFA==','rmkrhCo2W4hdHSklvq','W7yDWPmquq','W5D0vq','ymkNCSkwFepdVmkqW604','W4KzWRC+D1DWW5G','W6tdGmkfsN0','xSkvaSo5W7RdRa','aCouWOVdNSoA','WRyetCk5kHFdOq','W7rxamkxA8opWPRdO33cGZFdQ8oiWRWGya','Dv3dHCos','n8oRkSofDG','vx3dUhG3uqKjmWtdPmkawmonBt4','FSoDlCkZWPKFW4pcSx5OuYdcKajoWOuwh8kbWQuzWROcW6LOW6u9i8kNtmkgdIK1gmonW4VdVmkUWODsWQldHM1ZsmosWOXVrgFdUupdRuhdNbaSW7ObmmkRhCo7W4dcLsLZWPz7W43dOSobwG','W4HWxSonWOW9','mCo/j8oOuq','vSkDWOpdHNX6zmkvyCk8iaz9','WRHuWPRcPmow','W71Tya9SwHhdL8k6W6iu','gSoXWQ3dVaRdMq','W5fJdCk+sG','W60tWQaRBeWT','ch8eW7BcPq','lqr9prq','W7f+eCkdtW','WRmjr8k5eGRdNmkZ','W63cOSkti3ddLG','W67dQSkYW4KX','WP7dOSo7mhi','W6NdRSkkW51s','j10wiM8kW6OZWOVdGJRcGNK6','s8kvbCovW6ZdRmkewHvBdaRcNc4','W4H0vmoEWQOMnSkWj2Wz','kmkMbJ1qwxuPW5SByCoY','W6ZdSCk7','axRdPSkrCSk8eSkejW','ymkDoCoMW6u','bNnFWP5CrmoGW7FdP8kqDmoYWRtdVmonWPytkmk4WPG','fcLoW5m2','W6r3W7/cRHpdH2y','WOfffwDJ','k2ddQSoYWRy','yrNcIv02seaxW7WiW5xdRq','WPFcSrOqW7i','aSoFhCoGsSoMbSk7','EbXizCk5nCkbW4G','kCo0pq','W5tdGSk+D3HZW51OBCodW6i','W5ddHCkSCq','W6ddTmkNcxxdLSozpmkdW7NcUwpcRSoRq8km','nSo0itvlxa','kKVcUtyT','dbntW7qQ','WQVdRdqoW7j3W53cTa','laSUaMuBW4u5WP0','vSkDWOVdLuT+','jConWOxdH8oeW7/dJmo5W4O','W69QWQlcNr4','WQBcGbaZWO3dI8ojb8kO','W61Ddmk0xa','W4ldT8kZW7OV','WPFdM8oxfwK','W6ZdSmkmW5m','WRyhvmkL','WOvGaur+','WQ3dP8kafCkleduhodDxtuP3','oCkdW7pdJvPI','d2DzWPdcN8kD','amkeW6hdPKK','W4pdN8kTA25GW4G','cazEcXS','n3joWPK','kvzclZrOW7dcKW','e8opa8ourSoIjSk9W6tcQXK','WOr5cKv+q8k8mCoe','EfFdMmo1tSk7W4m','FLxdTfuW','ySk9E8knyvFdQ8ktW70RW7ZcTCkmxmkHW4u','W4tdVCkra0O','mSoTW5SqWQW','iSo6nXLFthW','pv16WOhcJW','WPGAW7iCyKX7W4xcRfrTW6yABNi3WQ/cQa','iquZW6C5vw0e','huNdJHXSbJu','WOldP3JcJ1q','WPOJiejUza','W6r3W7FcUa7dV1BcKCkc','WQNcS8odWQHKW7ZcJCkwz8k0tCoQW4JdOmoBWPJdG8kwW4KuWPTtgCkkBCkkbSk0xmoRWRPMW6VcNYtdNsL7WQVcSGzY','W7pdUCkKjhFdSCowo8kQ','ptiSW7Sm','nWPLoIfSW6/cJG','b8ofh8o1qSoZaq','FeFdNSoox8kWW5RdVq/dVJG','W5zxWOFcNs4E','pvGgW7WIrMCe','nSoWkZHBxvSOW6GmCG','BSokeCkJWOyGWQ/dMG','kmkMcdnAsG','c8o8WRFdUrtdJKuM','o8knW77dILT0WOSCW47dLSkBW67cOa','W71Tya9SwJVdLW','dSozbmotrG','hYddJmkwySkB','WRbFlSkxwZJcUq','d1TNWR3cSq','WRddRCoDbvjXWR0','WPbFp8kxxsNdQ8o+WQ5fv8kdlvu','fIzVWPtcMmkDW5LlW7xdKa','p8kriSk5WP4','W4voWPq','WRyDvG','WOb/WRJcIW','BYux','y8k4c8oAW5a','W6b+W6lcJHhdLLlcH8kycMxcNmoPW5a','WQpdS8orfMXSWOPZWOdcMqvelW','W5rAWOlcMJ4S','W4/cQmo0D8ojW4zhjhZdOsK','W6ddTmkN','W5BdGmkjj3m','W4XKx8oc','dCk5bmkdWPG','ecyIW7FcSa','cMjoWPK','o8kyp8kFWPKwWPpdTN5ZFZZdU0y','kHDZmIe','wLSD','o2pdUCoeWPycW5pdUCk9qW','emoAWRzVWQfyWRpcJJFdUmkwW7m+','5Qs55z2/5B2m','ffiTi2W','WOvsjmkpudJdR8o8','WP/dVMhcIviZ','wcJdIfiMuWSypbJdOW','W6BcSCkNW5DFW5DCW4JdSq','vcemAmoTkCkC','W4ZcGSkzA2r5W5L0','WPfBoCkgrHNdV8oGW6vqrSkhbLhcHhWKWRa','W7RdO8oGtmoC','eZ/dNmojWOK','WQrqnmkzDW','jmkmW5JdLK14WO0SW5VdMCkkW78','weddG8ojsG','xSkFbCoXW7tdRmkX','t3RdJSolAq','W51hx8ocWQu','W7ldTCk3','hMq2W6/cGa','W55WW6FcQIC','oxncWPjQqSooW6VdP8kuDa','WQb1dLLLC8oU','W4LFFCoTWQe','5QAI5zYo5B2S','h3SoW6ZcOq','c2jyWOpcKSkRW4HKW7hdNLfoeJBcPmoE','i8o1WQRdNmoG','DCkNBmk6EwFdPG','WPJcGbCp','W6NdRSkgW59l','g2xdKJTJ','W5juWOhcLcC6','lJ9ycIa','CbHACmkimCkg','i03dJG','lmo/WO5xWOS','dNGoW7y','kmkMfJbxs3eOW5GByCoHW5q','cM8iW4RcLa','gCo2W5OaWOJdSG','iCo5W5xcOgK2','iWPJhJrMW6G','WPf1gwHMzmkWj8opW5VcPSkPoby','Cw/dNXjXbMD0WOTqWQxcOhRdHSoBzq','omklW7K','W5WsWPXhWQK','W7LbEmosWQC','WR5/WR/cPCoSlSk4W7lcLre9imk0','hSohW5SSWPG','d8omamotuq','bsJcRWTZFbqvgXNdJG','WRX6kfXo','W4GJW6lcISk3','D1pdGmoAEW','n17dRCoOWRS','WQFdImo6kLa','EeP+FSki','fhynW6tcHHPsmG','kmkNaY5rvxe0','W5pdMmk2F38','D27dJXjRbMrLWQLnWPtcRvBdJa','tSkFfCoPW43dQmkD','W7rVW6/cPXG','W6XPFIzOxa','WRlcJWmwW5G','yYalwCo0pSobkrSidKxcI2NcSmk6','W6XKBXH6zdFdLSkQ','WOZdVSkhamkDlHSriW','W63dSCkWofFdKSohhmkMW73cRW','W5DhWOaQDW','W7aNW4RcTSkoW74hFa','WOfXguH4uSkOmmohW47cH8k1or0/pSkFFq','WOZdP8ku','kwNdR8osWPuvWRm','W6VdPSkh','f0zRWRlcSq','yH7dJqPGf0aL','x8kdv8kRsq','hNGfW7VcItre','lSk0pSkiWQW','6zAY5PAJ5B6P','W4vuWPtcGs48pq','W4DxWPBcMYOE','W6eXWRfPWOO','bgJcMJe','h3SiW7lcGZ1Fk8k9','WOxdLmkcgmkl','w8kjbCogW5q','W4H+s8onWOuS','W4GtWRClyKX4W5pdUa','k1eVh1S','W652W7RcOmo2lSk8W4hcNWTZESkKWRXxi8oXW7pcGYrEnq','lbf8atS','gGGJW5K7','esDrW68s','jYv/WOjUxCoXW6O','cCoanbTT','W7bEWOxcHYqTEW','CGzZW5O0tgC+iCoxWPhdIYHubSkvybn3W4HqfeDPWOHKWOmYagDq','WOhdUgm','lmksiSk0WOewWOZdMNq','faq0W6S/','WOPZWQBcK8oX','WPv8be5H','WRyhvW','uIGoCSoN','W48tWRSRqffXW4ldQrr6','WO0PhmkAW54/o8kUo0OO','ecuNW7dcQY9vnG','F8kPz8kAAG','tmkqWRBdOhC','eGfvW64aWP56o3JdTrmyrv4opCoTWRhcOCoB','WQ57WQBcHSoSia','W5hdMCovBCoj','i0ioaxm','W4XJsCoCWRKGnSkNkKyeWONdTa','W7xdV8orCCodW5eo','W5GxWQ46Cv8','W63cO8kciNddHmosoSk8','WQZdHCkQbSkf','vSojWQtdNeXHAmkxrW','W7pdUCkUawldHW','W4vxWONcGc4pkcldUW','C1pdLCozsa','gNycW6FcKJXvlW','WRjik1PW','WOhdT8kbeSkAbW','oSoFWO90WRe','vxRdQfq3uq','W7BdLCk8BwrXWO4','Dr1kvmknmCkCW5KkWRz3qNpcLCkOpa','W6vHW5VcGtW','WQ52WQlcK8onlSk5W4VcNG','jCoXiq','o8kwW5hdI14','WRFcSGGxW6nWW5FcVG','W74lWPvj','W67dO8kxW59kW5rQ','bMpdPCkyCSkB','lSkCl8kZWOaa','kxddQCkArW','nmoGnJq','W63cO8kqogldNSohcSk7W74','lCoxWQnKWRz2WRFcJq','W60KWPDPWOG','ieFdKWbXg3mD','W6PKyGj5wZS','o2nFWP4','CLpdNa','WQ/dQghcLLKZFsldL8ogcu3cIH8/WQe','CMtdNY5kbNPO','W6jnWQToWP3dRa','v3NdLcj3','lSksp8k7WOeAWPhdVq','WQqcv8oKl8oIWOFdV1xcNH0','o2tcHbqOfq','W6m6sbLStstdGmkCW7mi','WPjhW5FcJ3KJEsRcOcDQ','W7juWPtcHJGyldNdVJ4RWRFdTa','W6aXWQTVWQS','F8o7tCklEwNdVSk9W6WM','WRzwlmknuq','gxTCWOlcMmk0W4r7W6a','m3NdG8oKWO0','W7tdSmohxmoh','aSocbmoCr8oIdmkH','gwpdVSoJWPSeW6G','WQhcHbyaWONdJq','uCk9EmkzFxBdICkAW7CLW63cRSkmza','jt/cRYSMg8kBcW','WP/dThNcUuu4DqddV8okcftcNa','W65KFGnOAG','j8oqW4pdI19hWPaAW5JdUSkmW6u','CWddQSoovCkKW4VdNG','WRqmqmkzmGBdL8kWBSotW4hcKH7dJtL8','aSolhCo9qSoK','zcumECoumSokkG','smkDWPBdM0vZ','WPRdQCkuW4CjWQtdQG','hxqvW6VcSJa','kY40W4qO','W5n/y8oyWOSGlmkxnMmFWO4','tCkufq','qSkboSotW7u','W7KIW4lcLCk5W5qlySo+WQtdO8oGcwCjW5u','xSkDWPxdHLDbF8kmqmkP','WQu4yCkEeq','WRRdTg7cI1GLkW','jLCqiMimW68','gh3dKmkoza','kmkoW7JdIKO','dhGiW6ZcSdbcnCkMoYm','W5pdU8kk','WOZdS8klfSkCaW','W7XRAWvS','W7FdV8kfW5Wi','WOxdPmoxffn3W5C','if3dIqy','CWpdO8omx8kWW4VdLa','hxnpWOjGqSkY','e8olWPFdJCoCW5JdVSoJW4SS','z3/dLSoRBW','bINcPqGgFre8mIG','6isC55sH5RsS5yQf','pKruWP5a','FSkPzG','W6NdRCknW41nW5bWW4G','d8oXWQRdKbZdMu0TWQtcSSoljSooCW','eZ/dNSodWOKcW7tdK8k4sW','jYv8WPL8','W6ZdMCkXFeDSW5nQ','bSoxWOD0WPy','W4hdSSoIDCoh','i1NdIbO','WRvOWR7cR8oi','W7r0W6dcOSkGW4SaEa','W7v0W6lcQGNdLMC','W6GEWQiVzNL6W5NdOr96W6ex','WOpdV1/cMKqYBa','W5nbc8k8ACo5WP3dS1q','W5rHW6BcSHi','bSo2W5O','eZ3dG8owWP8jW6xdTa','W5ezWQOX','e8odcSoyv8oscmk8W6u','zCkyemo0W6C','WOpcJrisW4a','f8oCWQjyWQ8','W6P0t8oEWOy7AW','W5pdQmoxC8ojW41jbvVdSYzWWPDM','W6jHya','eSoWjIHrxsC','jCkRW7BdRhG','CISgCSo2pSoDkcC','mCofW7ehWRy','lWXp','WP7dTh7cMKm','p8oXWRZdKJZdRKuMWQ7cO8o7oSo1','o8kdW6xdL0O','W6b6Baj9','mmkylCkUWRykWPldG3LXuJe','W43dQ8o5rSoz','oNZcMY0','WP7dTh7cLK0Y'].concat((function(){return['i8oAWRjGWRy','WQmbv8k1jG/dNa','nmo9W4xcJhaGjSk7s00GkqJdSG','nfCfag8k','kMlcMsa','aXD+nsfwW6NcHmog','pf3cOHWz','n8opdSoetmoIwW','WP/dUhFcMG','W59WESoKWQ8','W6/dUSknW60','AmkxWRldMxS','mwpcGt8i','W5GBWOvvWPBdUZO','W7Kanmk9BG','WRHIWOxcRSoh','v3xdTvGVqd8','h2JcII0Me8om','hMJdQa','W5hdI8olBmoK','kbSKW58x','h3RdR8kCuSkr','gbzjW7mG','lmkiomkY','h3Gs','W65QFq','vSkxWORdMx5I','dwNdOSocWP8vW6xdOG','W5uNW5lcOSkMW4Lr','grzjW6GKWQvQlhq','W5rZW7FcUXJdTfRcJCkBg1pcL8oz','W5PNzSoWWQS','AmkboCokW6u','nmoiWO3dGCov','W6T+W7dcVZ7dN1BcKSk6evdcGmos','F8kTEmkl','ymkHECkr','jCobWOZdI8ovW48','WPJdV8kZcSkL','omkbW7ldIKO','W4X+rCoeWP0SkSkPlxqi','W49+qmodWO0okSkRn3i','imkhW64','W7NdQ8kn','CxVdIZjPb0POWQ5vWRi','DmoiW5pdRmorW4/dICo5WO9NWPrqWQ8rFedcMCk6','W7vZWQdcPbW','j8oagmo2DG','W44rWOKuBW','mq10lZq','zXba','WP9+a0H4sCkjd8oT','CISgCSo2pSoDfdm','W6NdSCkVkKe','W6FdV8kXcwldKmoF','W7zFbCkHBSoMWP3dPeu','5BA35A+/5QcTE8oIjEAvI+I+JoILOEwVNW','smkDWOVdLLPKqSkxumkPiG','WQBcSqSwW7zB','W7DdWQ3cPri','wxJdPa','kgNcJq','a3ZdSSkqCSkxhmkz','WPlcPSouWR5XW6NcNCoVk8oIpSkyWP8','W5ddV8ogtmoyW4zq','kSo4WPRdMtG','W63cO8kqlw7dLSo1pmkH','FgRdHgWT','WQVdRdGlW6m','W6HTEI5LttpdGmkWW7mKWPZcNMC','W6xdVqjdWRuRWOddSLyVumkYWQCuW78I','WPLId0r+','xLpdVqbe','aLNcMIOF','W4ZcG8kpDNG','o2JcHZ0Se8kXf3uOW6q','W4/cOSkSW7GHWRldImos','W74cW4RcPmkv','e8opa8ourSoIdmk9','W7DZW78','W5vLqCoWWOC','agpdRCkqzCkB','WPjXguX5zmkP','pNBdSSkr','j0OneNm','kXzhW6GJWOzIoNtdUay','W5hdV8oCyCojW5fYm1RdSdu','dSoqf8o5W6ZdPCouhvHPcJBdO3izpCoHnalcSmkfrCo1AqTPW7GemL9SW6CBwgJdKSoEW7ZdTuO+W4qFe8o2qtj0tCkdW6hdMSokW6hdQSkGkmkHlMKaiCkPW63cR8k+gSoVW79Nomk+j8kypCkRW6v7mGvJW5VdM2pdMmo1x8o1WQWXcG','ahBdTq','WQBcUr8','W6LPBq5FqtVdKG','WQhcSGK7W7z6W5a','W7Kcj8kNAq','W6lcSmkhuW8ZWQvPWPVcLJvC','m1mon1K','xgtdTJLQ','kMiqleS','aCoWW4q','W4ZdI8k3W5Gn','W6TEWPxcMXGRkdJdTZOTWQhdGmkAW6HAW5GfuuW','W4TuWRFcNGm','dgisW6O','dhGsW6VcSdXFnG','W5OvWRC2DvS','lafsW4aIWPLUgN7dOHmayvaufCo+WQZcSSoEW6i','W4VdU8oEy8oU','W5CtWQuRqv9SW5m','vmk6CCkkAa','W4ddSSkoW602WR0','WQjOWQNcISoQ','WQpdVCkRhCkd','WR/dVSkhhCkl','W74sWODpWPZdIW','e8oWW4yGWR3dVSoY','W7ddNmk+D24','mmoNjdjnx3uOW6KhDa','W4/cOmkIW6y3WQVdImoena','vmkxWPFdN156zmkFuq','bKOncxC8W64YWOa','WRrLc0TVC8kAj8ooW4lcGCkKaWS','cColaCowyG','iSoUW5pcSgO','WOVdTglcKLiJAIK','W4ZdTCkWjfpdM8ooo8kMW7pcQ3VcHSoKuSkBxtapFq','eeaodgq','WOZdVSkdeSkC','W4FdLCkRxgDMW5f/zSozW5tdMuXs','W7v6W7RcRdS','WRGjumk5nGRdMmkO','W60sWO9cWPi','W7ytWRa3ueP+W5JdQbT8W7CJiMuZWQ/cPCoNWOi','WRGkWOy','WP3dVCkjbW','xSkoASkTAW','hCkhW7tdKebJW4O','CL3dMSozBSkX','rCkTFCklD3BcVa','w8kzfCoKW6G','BNCIC8oMpG','owxcGa','lmoLmsXh','W6XmBbXi','W74rWO9pWO3dRhTJ','W7GpWQ82BvP6W4tdIX9HW74ln2mV','g3ldRCkFr8kXeCkD','W4jTFqnAxd/dI8k6W6yuWOhcMMj1W75iWRGzW4G','h3SaW7hcTXLzk8k9','vmkcbmoCW5y','iW8ZW6S5','kvDxktP/W6xcJG','W4bPW7NcVG0','W7mNWOqCta','pvKtW7OSuxiz','WRinumkzkaBdLmkHtmooW7dcNZldHW','W7rqemk7A8op','W6OJW4JcTmkQW4maza','mGvE','muZdNG','hxmf','W5hdTSkqW60W','W5mtWQO4A0O','qSogxSoKwSoGdmkBW6hcRbJcL8oQW4HDySkeW68Dtc1bjZeZWO9pF3CnWQ8','nmoiWOpdNmodW7hdHmo5W5S','W7bEWOxcHYqTEG','g8oXWQRdGrhdJKCTWR4','WPVdVCkbfmkcbW','dNZcRX4o','lqvcW68LWOu','lSktW7VdH1W','fCofhq','nSogWPe','cCo5WQVdHcq','jmobWPBdQCocW5ldGmoAW4aGWPLrWQG','WQuerCkYisi','owlcGdC9bmkmfG','WPrFi8khutJdHCoGW6DuvW','nmozWRbMWQH6','FSkPASkAAM3dR8kt','cqffW7i/WOqW','W6KBWPjXWPddP2P4WPpdPcpdRa','Cmk9Ba','lvem','omogWO3dI8oi','BNyPBSoTiCokmW','lCodWRT1WQ1VWRRcMaNdVSkdW60MBa','bSo6W4a1WRpdTmo0WP9FqSkqiaBcGmkGt8kp','WP7dTgpcM1iL','WOJdVMdcULSK','W4LHsmolWP0Scmk2lwGiWPNdTmkaD8o2W7NdTgX8WPxdGq','W7PdbCkXDmoEWO0','gSojW7xcP0K','W6miWQjnWQ8','W7T3sCoFWQy','pqCqW7qM','WRFcSHiqW6n8W4RcSXC2wSkZWR8','WRddRSoegq','W6KZW4FcPmkQW4mlF8oDWQm','mxmwh1C','CSkSEG','W4ddV8kcW7S3WPddHmofmW','i8obWPRdM8oZW5ldG8o+W4ONWOm','vGXiD8kEjSk1W4GPWRjHqMtcGG','WRNcGaitWQ/dMmoEkSkZWOjBmd4','wrXDECk5nCkbW4qLWPjLqNpcICkKl8kP','x8kGBmkSAq','WQdcVX0gW7u','W6T6W6/cRG8','WOdcOelcJ1i5Ftq','d8oEjIzl','rI0DECoHl8ogmJKaex3cH2dcVCk8','W6zhhCk+Ea','q8kUWOnxW6VcQmkUWQvqz8kDdc8','W581W6ZcK8ki','o8oNWQhdNmoz','dCofdSorv8o5bSkH','WOTBnq','WRRdSmkIeCkf','W6WABCodfgRcQSkYWQmrbCocBGlcI3eZWQfCWQ7dHbD8W4DEWOvVsCkgWPBdHCkWWO3dV8k/et/cG8osW7rWW7tdQCodBSomW65szmo1WQ5Wf2BcUmo6a8k1xZ4FdYhdTSkoWR5fW5BcSqVcOH9pW5eYWQm9a0ZcGG4aC37cLCkDcSkinaK1W5tdVcGSW7mUW71ZWQxcUdBdRmoFFSkWW6TEB3NcHWFcJSooWODJcSojlMmYW5pdR8k1W7JdR0FdH8oOWRVdHvi9B8oi','W5ZdP8kaW4PwW4mS','WQFdOmogb1LX','nafFW6i/WOfT','BvFdN8ovqmk7','chytW6xcOse','kSkbW6pdJvL0','WQpdRSoDdKHGWPzLWPG','BvFdGSoyx8kSW6hdGGtdVY8','iCorWQddG8oL','t8kFaCoP','mmoCcXzs','W49GxSoE','s8kkDSkMyq','W7hdOSkeW60s','fmodpq9O','b8o6W5ObWRNdR8ovWPLEvCkH','A2pdPmopAG','W45AWORcLqKqkZW','FLBdImo5tmk7W4ddHcZdSY7cG8oiWOddIgq','W6fbbCk8BSoAWPxdPvtcHda','muRdIq','cmknW7NdGwH0WPysW4RdJmkkW7i','yCkPESkwBxC','WRVcGWKeWP4','o2JcMJW9','W5hdHCk+Bw5XW5jZz8od','jxnlWPD7vq','eCoPaSoDzG','W5f+wSopWR0M','WRKWDCkkia','W6pdMCkTEMDMW7T/z8oaW7pdLhDp','W5yxWRm','zWLcEmkp','AaW3zCoe','wSoOW6NdQupdGba0W7ZcUSk9i8kYA8kT','o2uoW7FcTa','puNdIG','WRZdSNtcVhe','WOpcGaCtWOpdI8kD','WOmnr8kOkXhcIG','gSkuW6xdQge','i8oTW4lcOq','mqTuW6SXWPPQmNq','i8o3W5JcP2GGoCkxqq','W5jbc8kNBq','WOhdShu','W6HDAH16','h3SiW6hcRW','vSolWQJdNvTZ','qY3dIxLPqCoErtfTWRBdOMlcOSootSktcCoPW699W40','kmkoW77dGufLWReAW4BdN8kqW78','W7LwcSk1ACoc','CcemAa','bSo6W4a2WRxdP8o/','mmobWPBdQSoCW5JdGmoVW4e9WRvCWPjy','CSkKBSkxEuy','oSonWOW','WQ/cTbWwWRPPW53cOHa3s8k7WRisWQfL','WOddOmkegSkA','WQhdPmohcuzG','e1adf2yOW6i5WOJdKWZcIuK','nuhdK8kBxG','xw7dId8','W4SzWQOXD1TTW5ldOW1G','pbNdUWb2cwqCW7W','x8kba8oK','omovWR/dKXu','W5DfWPmWCa','BrOHW7OLhgzxyG','W6ZdO8kaW5TVW5H7W4S','nbb0ksXwW6xcJmogy07dHCkrW4RdSwW','W7rLf8k6uq','WR9/WRJcHSoQ','h37dKCkdBq','gmkuoCk/WPyhWPFdVh5MuqNdM0vvWOu','W6rZW7/cPXNdGvRcJa','W6vcWORcMIu7lctdLd4WWQJdQmkpW65g','W63dLCkSCvTRW4vPyCooW7FdJeHxW7qubmo2W4vV','W7JdQ8koW7nyW4u','W7pdTCkWjxNdLG','j39cWPnBxW','W6zAcG','y8k0bSobW60','xCkDWPhdT1nZymkawSk4eHPghG','CLVdGG','W6NdM8kRa1i','WQeOWPVcJmoTja','fq5HW4W6','WRtcGqa','C2FdLdLI','omowWOddHSoe','W4tdV8ogvCofW41EkxRdVdrX','WOOic8krwZddR8o8','e23dTCodWOG','gCkUW7SvWRNdS8o/WO8','mmo0W5JcRhiXhmk3qu0k','WRNdT8kfb8kbeee','W6D6AW0','W4OkWQNcGY4Xldi','WO/dSgdcMKu2','qhJdRLOKqa','FeldOGfi','BvFdGSoyx8kSW4VdGG','ymkTASkRExBdQCkAW6W','CculDCo3ka','fNFdTmkqkmkybSkz','lWTvW68KWP9SjG','mxisW6O','W78JW5lcLCkJW5qiC8oCWRNdKSoTjw0','dwpdQ3imtca','y1tcJHi0aJqsWR8/WR4','b3e0eKW','W4FdSSkoW51b','hghdO8kqCG','xmkFgmo+W7tdRmkBwXryia','rmkabCoGW7K','W4ZdVCkXW603WRNdMq','kSo6nZfFqW','m8ohWQv1','rM7dMcnOetO','pvSbW6a+s2CymW','W6roWOdcLs4TdJpdVdy6WRhdV8kc','nG80W4SHww8plSobWQdcKK9d','tCksaG','DmkTASk6DghdO8kAW7y8W4RcO8k3Eq','hM5tWPdcHSkrW45pW6BdKLbr','WRFcRcCqWRG','kMlcHYO9amkqeq','W7zsfmkFFmoE','W7qMWPuNza','ysGoB8oXf8oglIm','dCkypSoyqSoGdmkFW6NcOGC','r0hdJbXY','rmkraG','BNuSFCoSlCoolGathee','W7uNW54','jt7cUty6','f3ZdUmowWOm','W4nwb8kMCSoyW4C','BmkDWOBdHLbKpG','W4OjWQdcGsqLldG','W70BWPi','WQT1WRNcPSo/iSk9','l8kElSk0WPa','W4nwb8kMCSoyW4y','nfJdV8ovWQW','kqrOpIC','BvFdN8oztG','fxZdS8k8z8kDgW','F8o5uCkpFwRdQ8kB','z2RdJZj1igvPWRDPWRRcTxhdJq','t8krhmo1W7ldQa','mfClcxCkW7uFWOe','W4VdU8oEy8oUW6XFkW','m8oAWR5IWQfaW6xcHqxdRSkkW6a3EWFdUSoiySkAWPtcIa5aFW','xmkcfmoMW6xdP8kDEX5jlWBcUt4','W67dOSkHjxC','jmopWRLGWQL2WRxcPIJdSSkxW7e'].concat((function(){return['W6SLW4pcVSkQ','W5f+W7xcVXldGqW','CGXxeuuUW6yNWQO','CWhdOCotxSk7','bCo1WQy','WP3dPgZcI1iLDJNdV8on','me0rdW','pavlW6mIWPC','WRT1hKvzDCk8lmofW47cLSk0pbmNp8kizKD/','pSoXWR3dOr/dJHm','kmkpW7NdQeK','WQpdS8orfLLRWPbuWO3cUW1cn14','vSkDWOpdHNX3FCkTw8kGnaz9','Ff3dNW','DLXEpd53W5BcQG','W6zwea','WPhcOmoAWRT0W6ZdImodkSogg8k8','ysu5uSoe','o3LFWP97wCoUW7C','svFdJ8oivCkSWP0','F8kyemoGW6u','kSoHnaXz','W4XzWPFcQri','WO8at8kqiG','W5VdQCkqW5L9','CcebEmoNkCoGlZmedW','z8k6F8kjFxBdVCkA','fWLRpqu','CmkPBSkYExa','bmoDWOFdGZ8','W5DeWOuTBer6W5G','m2xdOSodWRGgW7pdUCk6A1hcVdtdVvrTuq','W7hdV8kQiNFdLSofoW','F8o7x8krA3pdQ8knW6S','gCo5W5ZcRgK','pCkzlW','W6GPW5xcUCk7W5GkEa','WPPXfeH4','W7n0W7hcRbhdLG','W47dN8kO','W6m5tr59','eftdNmoLWO0','WQxdGwdcUNa','EmkHu8khqa','W7DiqSk1ka/cHmoMaCo8W7BcO03cMX0SAmoSc8okx8ougSoWpLatpCoeDmoTW7JdRfbFWRFcNHnNC0PFCmkxW6tdJub9W6bbpw3cLKNdH8k6W4ddSqpcSXVdMM/cO8ogWPKDBSoUzfuKF21uiqPhWRSkb0TayrxdKJvxASo/WPa','eNHoWOxcHCkzW4bT','peNdGWT3','d8oEWPxdNsK','W6zgFqHC','W5pdVmkqW6eWWRxdGSoy','EfFdMmoSu8kWW43dMctdSY7cGW','W6HjWORcTZS','DgddNdLb','AfRdICozvG','pbfu','j8khW7hdKa','W4/cOCkLW7OHWRNdL8otbCoGaW','W4pdNmk2Fgv3W6q','gSoYW6NcIN0','f8oWW5aCWPhdVmoU','pGqpW7WVvxy5nmouWPdcNW','m8obWPldM8oyW6RdN8oJW5SS','kWXdW7iX','hNjB','WRxdS8oBgLLRW4LYWONcUqTs','s8knWOddGezfAmkjuCkVjaX9o8kkW5q','dwxdOCoRWPSt','W4jAWPlcKJG6pq','kCo8kW','dCoWWQVdVehcJHnMWQNcQCoK','bSopgCo1t8o1bmkQW67cUINdJSknW58','paTwW78','ib8LW7W0B2CgjCowWPBcHhrMh8kB','kmkdW7RdGv1WWOO','i8ozWQq','WOVdVCklnSkcbX8hos4','hxmfW4FcSJbElmkfjdxdU8osWP8gWRO','jvxcUa8T','WOj/cKPMza','CZeoAmoNkCobndGp','WPFdSSoEjfO','WOxdVCkphq','W5GPWO1WWO4','pSo3W4FcReGQ','exyz','kSoEW7FcRfu','WO/dVwtcNfW','t8kCemoJW7pdHCkata8','W7r0W7tcUCkOW5KrvCotWQpdPSo1h14EW4y4','j8o5W4pcRNKX','dSo+WQFdUSoP','bCoWW50lWQJdUmoOWPG','WR7cSc80WPS','la1CW6m','W6fYW7JcRW','gxHo','W43dN8kPFf9S','W74PW5tcLCkUW5in','iK3dLaPGde4CW6SMW74','m8ovWRjVWQe','eNhdSG','W5uJW5xcUa','x8kvbq','W5ddO8kpW6eW','W5qVW4JcTq','r8kwomovW6G','m0KqeW','vCkPtSkksG','pmobWPS','ASkAbmowW5u','m1efcq','W6OJW5xcTCk7','WQePWPJcJ8o3jCkWW5dcRHaMoCkL','WOb5hKrOBCk4','jaf1hInGW67cLmoVAuNdNSkgW6xdUhi','l3DyWPD8vCo1','xSkvaSo1W7q','WQeOWPJcI8o/mCkWW7lcKXq/','aCo+W4ycWRNdQq','W511sa','pbfs','qmkraSoKW5tdQmkzAXjckW','W6/dNmkjwNS','xwRdJYvUgZ0','W5ddMmk2','owFdTZHn','jeFdIG','hwqrW6FcPYe','W4NdQSkxife','eSoBh8oe','WR97nCkMra','ntv1oIC','WRFcRX4iW7j3W4ZcLbm+wmkJWR8i','rM7dRXL/','W4ixWOHe','imoYW7xcMLS','cxjj','W4KxWOTrWPy','aHaWW7CI','owv4WRDO','W7fCea','yh7dId8','eCofbmoEv8o1g8k8','W5fWr8opWQSOk8kTmq','WQldTmovffL3WOP5WOFcSW','W4vxWOFcGdGticxdPW','fL0be2WDWRq','W7rRW7RcOGK','jCo2mtvisG','W5ldLCkSChfM','iGmU','aGiHW74O','W6ddO8oEBmocW4Dym3NdScHOWP5MBCo6','hCobq8kNWRtdS8k6uInGpW','lxDpWPnzwCoKW64','qhhdUuKG','wcHaF8kT','hh17WPrB','qmodiSoKW6hdPmkzta','W6SZW4lcLCkM','W4tdTSkxW40OWRNdGmotkCoGl8kZWQhcUa','W7LshCk3BW','ySk0W77cTvdcNabOW6RdPSkPF8kNk8oSB3W9W4xdGCogW6y','kSkgW7m','dSoepSoztCo3bCkQW4tcVaRdKa','rNZdR1q7uq','FbzcDmki','DgNdLZrRcMPR','imowWO3dGCox','z0v5pJXIW6JcLmkEiGVcNmoxWQNcVwyCW5hdVe8NW5vNW4xdMSkWnN4/BrFcHIRcRgfkWPxdRLePW7qqpGmRWPLjW59pWRpcUSkekvtdNSkPW6XuBslcI0hcP8kqWOddRSoUWQ1nj8klkZpdMSkdW4iwWQTIxuFcRGxdU8kZWPZdJa','pKpdHCk3tG','W6pdN8kZDNK','jKOnhwyb','CaO4xCoH','WQ51WRVcMG','WPRdKCozjxS','WQbZWQu','W540W4NcVSk7W6imCSox','W7rYW6ZcRG','FSkPBG','h2JcII0Me8on','W4KmWOLuWOK','W6OhWOHaWPtdOgPxWQxdOIxdQa','bW8JW7OItJe','WRKjv8kOealdICkqs8oxW5C','WQddUgpcMNu2AZNdS8oUb1tcIHKKWRLi','mGSTW6S/xxe','W7b6W6lcRG/dOeRcKmkqh0tcGmoOW5T7WQqUWRG','WRezy8k7lq','W4ZdP8kNW5b8','eMxdOG','b8o6W4CmWQBdUa','jSkdW6C','WRtcTbu','gwxdOSocWRmjW6tdTCkH','WOPoW7nVneH8W5ZdTtjl','v3BdRW','WQybsG','dgNdJSobWOm','C13dJ8oDvSkDW4ldMrddQJtcMCokWQVdG3D/WQpcO1y','WQVdRIGBW7rTW5hcVXGBwmk4WQuDWRe','W6BcS8kGW4Tn','W5qUWPCpsG','W4ldVSow','W6/dUSknW60gWR3dNSoFjmozdmk+WO3cRSorWPddNq','WRyQW4FcQCkQW4nizSotWQpdTCo4','kmkoW77dH0q','W4ddTSoBymocW5DL','WRRcIZCoWOldNSocb8kyWPXEmG','eGmYW60Hwuupl8oyWOFcN3rE','WQTFpSklDIVdUCo7W6b8rmkwk0ZcGxKT','aSogdmodumoCamk8W7q','zHXdFSknmq','W67dU8knW59uW5H9W7VdRCkBWQhcJG','CeddJSovtG','gmo7WQ3dVatdLu8M','t8kFaG','W6PsWOJcLG','zbzhF8kpmCkaW54','W6m6qG5Vxb3dHmkWW7ehWPBcGhfGW6S','ACkqWOtdGLPrAmkkwCkPjbf2','ovVdUXX3h3G','tdxdG8obWPevW5BdMG','W6pdO8kuiuC','n1WcW7JcSq','WPrXdKzTC8kYn8opW4S','W511smoVWP8SnSkWdMSEWO7dPCkhFCoQ','WQdcUa87W7T8W5xcTrGSE8kVWPOy','DWXC','W7j8W5ZcGbe','W4NdLCkVW4Ts','nSoaWOy','zhNdMJL0e2HYWQjxWQi','WOZdVSkpemkf','pmoCWOZdKdu','d3GnW6VcObjcn8k8pq','W5hdTSkqW6e+WRK','WQWJC8kOca','jSoxWRrKWPj2WRpcLG','kghcMteOia','W7rxaa','khPnWOv8FmoOW6RdTW','fColh8oxrSoK','W7DiqSk1ka/cHmoMtmovW5ZcG1NcGY96oSoLcCoddSoBvSkXB3fdCCkmA8oVWRVcTHOiW77dM01KAefaFCkxW6tdNYPWW7vwFI/dHGBdN8kRWP/dUGNcPv7dJhtcTCotWOGDBSoPALuKF20','W4KtWQ07zKXqW4tdQb98','jCobWPhdISoe','W50zWReAyL13','WP8trmoYpCkkW5tcTXhdIMtcO8oEWQqImG9iW7tdK8kmW64+iCohB8o4thNcG8oblu3dI8oSBL0CW5PiWPtdJCkcbNvbWR/cLXNcTKK','egBdSW','WQFdRSotb1bG','hMJdQmoJWOWcW67dPmkvt0pcVdtdOvH+','W5tdU8ogymoEW7bim1JdTcrGWRn9C8oNW7a+','eY4LW6KA','sghdSIjp','jquNW6KHwq','c8o5WRddMry','tSkyiCoGW6S','sSkxWPBdM0T/ySkl','i8oQW5tcV0WSjCk9tx0liZu','gmk/p8k3WP4','WPhcUbGkW7HRWOS','mmo0W5dcUM8jiSkTuq','WOPti8kgycu','WRT7gfPB','W5mpWRmWDW','WO7dSmkv','o2tcHbuGd8kB','W6eYWPCMBa','D8kHBCkpD3FdQW','WRlcGbaIWOddNmodb8kYWPP9laxdNW','gCkUW7ulWQ/dQSo/WPLj','WPD0cq','W6/dICkUW4zd','j8o8nZ9ssG','us54C8k/','yCkPj8o9W6O','W4tdTSkxW4ORWQNdG8oslSo6cSkjWOtcTCoDWP/dHCkNW4asW48','jmo9WRddSdldNvmHWQNcI8oOk8oIzCo1B2q','CJeCDa','jmonWOW','hSoaW5tcHu8','WO7dP13cHLm','zgtdNdbRbG','bCoWW4CmWQJdTmo1WOu','o8o8WR/dPru','WRddRCove09jWO1JWPW','W7xdSCkXk2BdHW','cMldPCkOxa','aCobWOhdM8oFW4/cNG','cmkBW7VdJuf1WPWnW6JdNCkxW6BcQxftfG','y27dJXf1dgrsWQHnWRFcOhBdH8oqwKifW64zW4i','hSo9W4lcOq','WR9/WQxcH8o7m8kWW5a','ytiSCCoy','CLpdMmozsmk3W4/dNa','o8o3WRVdUXu','WQ0OzG5GtZBdKCoJWQvxW5pdOYeHW71tWR0uWPKDW6/cS8kZW7tdIq4ZiYRdGmoZWOPaWQuhcr5lWOJcS8kfW6tcUCkpumouxCkNa17dU8oFWRiBWOW4CMFcJ3ZcKCk2W6hdNaqmWPzLW6upW6VdLGFdImkCbc5PWPv/B1pcNaxdKu4pFmkAW6eOA8kMvCkkW7Sbb8kZn8oOqq4','eKinW5hcQq','q1hdMh8M','W6XWwmoc','WOddQCovefK','W6ZdUCkT','W5aIF8oEWOGKkmk3','FMtdItPMdW','W4ldT8kh','yNZdV0KUrLq','CSkSESk6BMhdOmklW5qHW7VcRSkBC8kOW5S','WPS6W6m','D1qNAY9SW4BcPmoIvG','W5P+xSoVWOGQma','W6Dwf8k3Aq','lSklp8kZWQe','uNJdV1Gxxqik','ax8Vfwe','WOhdVCkuhSkpdG','c23dVSobWP8t','qHXnzCkujSob','W4LHsmolWP0S','w0pdOSoUsG','W6DwcSk2EmoyWRVdPvxcJZy','CLNdUcnq','sSkuWOtdNfPBAmkwxa','WOLfW7PSmW56W4pdOsH4W6u','kCoMWQZdUGFdSeuUWR4','WRenqG','n8kymG','zCkvW5tcN8okW5tdQ8ooW64F','h8kQW4xdOwO','W4ldKSklW7Hv','wcJdK00KwGiz','j8otWQneWQH6WRVcHdtdQCkGW7GoEG','WONdUCozlh8','WQBcJquxWOK','bCoLWOVdNSoE','WQtcQaKmW7j3W4ZcNrK8xa','lqflW6KMWPm','W4OVW67cP8kO','bCo7WRRdSa','W6tcSuO9W792W5hcSXmRgCo4WRauWQ1PW5pdI3tdVSkyWPK','W4e0W4lcICkw','W7b4qSopWQSOk8kTiu8mWO7dPCkBCCo5W5G','j8osbmouya','bSorWOpdM8ovW4/dG8oJW4aN','W44JW4xcPmkGW4nw','WO/dVN3cHG','CCkNESkgvwxdUG','CbiBwSoh','jGL+nta','m1z0W6mJWPn3c3ddUW','jCoXWQ3dVq','WOBdVmkifSkCkIyVgW','WPj5hL1LCSk4','WRddTmog','rCkTFCklD3BcVq','a2zDWO9S','lafsW5iXWOrKlwu','ecuNW7dcOtbkpCkllcldQmos','w8kCWOe','f8o3W4tcQ3aGgmk3qvW','WPimvmk+fa','W7ytWRa3','WOTOWQtcJCoQeSk8W4BcNW','F8kEWQBdMbPTW4OdWP/dHmok','WQejvSk7irC','qgFdMJLI','D8kTAmkwE2hdNSkwW6aTW6tcImkFACkKW4y','W7X8DWDS','W6jpWQvuWO0','WQBcSqSwW7zy','sSkqWOW','WPhcRmofyCojW4P8cG','p0DKWOvF','iSkMW57dQei','W5juWQdcMJm6lq'];}()));}()));}());_0x2ff1=function(){return _0x12e1da;};return _0x2ff1();};const DEFAULT_STATE={'layer':0x0,'l1Cut':0x0,'l1Opened':![],'l1Answers':[null,null,null],'l2Pose':0x0,'l2Frozen':![],'l3Mode':0x0,'l3Pos':0.5,'l3Stamps':[[],[],[],[]],'l3Answers':[null,null,null,null]};let state=loadState();function loadState(){const _0x6b1f9=_0x1fda99,_0x428640={'ugJKl':function(_0x295a99,_0xc170be){return _0x295a99(_0xc170be);},'lCCsi':function(_0x10eeb3,_0x2408a6){return _0x10eeb3(_0x2408a6);}};try{const _0xed873=localStorage[_0x6b1f9(0x3d7,'MWBO')](STORAGE_KEY);if(!_0xed873)return _0x428640[_0x6b1f9(0x532,'o@!)')](structuredClone,DEFAULT_STATE);const _0x2f8c1f=JSON[_0x6b1f9(0x4fc,'#%uT')](_0xed873);return{...structuredClone(DEFAULT_STATE),..._0x2f8c1f,'layer':Math[_0x6b1f9(0x471,'x6^K')](0x2,Math['max'](0x0,_0x428640[_0x6b1f9(0x2fb,'mCT*')](Number,_0x2f8c1f[_0x6b1f9(0x1d5,']5Y0')])||0x0)),'l1Answers':_0x2f8c1f[_0x6b1f9(0x1f0,'f9h[')]||[null,null,null],'l3Stamps':_0x2f8c1f[_0x6b1f9(0x136,'f9h[')]||[[],[],[],[]],'l3Answers':_0x2f8c1f['l3Answers']||[null,null,null,null]};}catch(_0x183b1a){return _0x428640[_0x6b1f9(0x173,'T1AU')](structuredClone,DEFAULT_STATE);}}function saveState(){const _0x47a5c9=_0x1fda99;try{localStorage[_0x47a5c9(0x542,'3UAm')](STORAGE_KEY,JSON['stringify'](state));}catch(_0x49bd68){}}class TouchOrbitController{constructor(_0x387420,_0x339058,_0x441726,_0x5e38d4,_0x4f97e4,_0x16487c={}){const _0x20201b=_0x1fda99,_0xbb0f38={'Twqvw':function(_0xe0c319,_0x32afe1){return _0xe0c319<_0x32afe1;},'nvupc':function(_0x9fb7e5,_0x4dfe22){return _0x9fb7e5+_0x4dfe22;},'lfCOa':function(_0x2360c3,_0x267e60){return _0x2360c3*_0x267e60;},'DZcuU':function(_0x5a8715,_0x47d2aa){return _0x5a8715===_0x47d2aa;},'zxCcD':function(_0xfdb43e,_0x12eb46){return _0xfdb43e-_0x12eb46;},'dqGgi':function(_0x15bad3,_0x264c51){return _0x15bad3-_0x264c51;},'Vtrhu':function(_0x279f44,_0x5848fc){return _0x279f44*_0x5848fc;},'tzBpg':function(_0x1fb571,_0x10a5ad){return _0x1fb571+_0x10a5ad;},'amuQT':_0x20201b(0x1ea,'ti]V'),'PAaFe':_0x20201b(0x3f0,'#%uT'),'gswyC':_0x20201b(0x24b,'MWBO')};this[_0x20201b(0x159,'x6^K')]=Array['isArray'](_0x387420)?_0x387420:[_0x387420],this[_0x20201b(0x2d0,'f9h[')]=Array[_0x20201b(0x2f3,'bp*(')](_0x339058)?_0x339058:[_0x339058],this['def']={'theta':_0x441726,'phi':_0x5e38d4,'radius':_0x4f97e4},this[_0x20201b(0x3fb,')YOr')]={'theta':_0x441726,'phi':_0x5e38d4,'radius':_0x4f97e4},this[_0x20201b(0x381,')YOr')]={'theta':_0x441726,'phi':_0x5e38d4,'radius':_0x4f97e4},this['onSingleDrag']=_0x16487c[_0x20201b(0x2e6,'dF8n')]||null,this[_0x20201b(0x4c3,'g&MC')]=_0x16487c[_0x20201b(0x252,'f9h[')]||null,this[_0x20201b(0x4e8,'x6^K')]=_0x16487c[_0x20201b(0x1ec,'zP8n')]||null,this[_0x20201b(0x14c,'U7Tp')]=new Map(),this[_0x20201b(0x318,'cyeW')]=null,this[_0x20201b(0x2ce,')YOr')]=0x0,this['domEls'][_0x20201b(0x34b,'g&MC')](_0x39698e=>{const _0x3301b6=_0x20201b,_0x578ec2={'dMuQR':function(_0x568ddb,_0x326c32){const _0x55e05d=_0x298f;return _0xbb0f38[_0x55e05d(0x3c9,'Nz[t')](_0x568ddb,_0x326c32);},'Swurz':function(_0x5f0fbc,_0xccfae7){return _0x5f0fbc<_0xccfae7;},'Ihadg':function(_0x57ef28,_0x87b0d3){return _0xbb0f38['zxCcD'](_0x57ef28,_0x87b0d3);},'pTncX':function(_0x33b39d,_0x49eb5d){const _0x44ee30=_0x298f;return _0xbb0f38[_0x44ee30(0x2d2,')YOr')](_0x33b39d,_0x49eb5d);},'FaPuR':function(_0x36a4b8,_0x11dd86){return _0x36a4b8===_0x11dd86;},'pPdar':function(_0x3e5979,_0x58a26a){return _0x3e5979>_0x58a26a;},'ODQYZ':function(_0x37543d,_0x4ae7bd){const _0x1625d5=_0x298f;return _0xbb0f38[_0x1625d5(0x3e1,'x6^K')](_0x37543d,_0x4ae7bd);},'bGpJe':function(_0x1642fb,_0x9aa04d){return _0xbb0f38['Vtrhu'](_0x1642fb,_0x9aa04d);},'jSDsr':function(_0x56a57e,_0x25a275){return _0xbb0f38['tzBpg'](_0x56a57e,_0x25a275);}};_0x39698e[_0x3301b6(0x2f8,'g&MC')](_0xbb0f38[_0x3301b6(0x149,'v[EJ')],_0x1a508b=>{const _0xaa521b=_0x3301b6;_0x39698e[_0xaa521b(0x157,'VOHV')](_0x1a508b['pointerId']),this['pointers'][_0xaa521b(0x27c,'ti]V')](_0x1a508b[_0xaa521b(0x210,'e!hA')],{'x':_0x1a508b[_0xaa521b(0x2e5,'3UAm')],'y':_0x1a508b[_0xaa521b(0x3b3,'mCT*')]});if(_0x578ec2[_0xaa521b(0x3a4,'t%i]')](this[_0xaa521b(0x2a4,'VJtk')][_0xaa521b(0x2c8,'mCT*')],0x1)){const _0x4a47c2=performance[_0xaa521b(0x23d,'N#QB')]();_0x578ec2[_0xaa521b(0x3c0,'$cfk')](_0x4a47c2-this[_0xaa521b(0x452,'8uw[')],0x118)?(this[_0xaa521b(0x4fa,'x6^K')](),this['lastTapTime']=0x0):this[_0xaa521b(0x28f,'ti]V')]=_0x4a47c2;}_0x578ec2['dMuQR'](this['pointers'][_0xaa521b(0x50a,'x6^K')],0x2)&&(this['prevPinchDist']=this[_0xaa521b(0x1d3,'3UAm')]());}),_0x39698e[_0x3301b6(0x439,'w@ln')](_0x3301b6(0x52a,'g&MC'),_0x4cb9bf=>{const _0x218059=_0x3301b6;if(!this[_0x218059(0x271,'VOHV')][_0x218059(0x1fd,'ti]V')](_0x4cb9bf[_0x218059(0x536,'TER5')]))return;const _0xaeed59=this[_0x218059(0x2f0,'oqNF')]['get'](_0x4cb9bf['pointerId']),_0x3cbcba=_0x578ec2[_0x218059(0x4ef,'ti]V')](_0x4cb9bf[_0x218059(0x24f,'N#QB')],_0xaeed59['x']),_0x93cda1=_0x578ec2['pTncX'](_0x4cb9bf[_0x218059(0x3f6,'Nz[t')],_0xaeed59['y']);this[_0x218059(0x236,'8uw[')][_0x218059(0x29e,'I%U2')](_0x4cb9bf[_0x218059(0x472,'[QCH')],{'x':_0x4cb9bf[_0x218059(0x394,')YOr')],'y':_0x4cb9bf['clientY']});if(_0x578ec2[_0x218059(0x281,'O3Kn')](this[_0x218059(0x2a4,'VJtk')]['size'],0x1)){if(this['onSingleDrag']&&this[_0x218059(0x2ba,'VJtk')](_0x3cbcba,_0x93cda1))return;if(_0x578ec2[_0x218059(0x299,'&6vs')](Math['hypot'](_0x3cbcba,_0x93cda1),0.5)&&this[_0x218059(0x41a,'#%uT')])this['onOrbitStart']();this[_0x218059(0x4b5,'dF8n')][_0x218059(0x2b1,'%#LR')]-=_0x3cbcba*0.0085,this['target'][_0x218059(0xed,'mCT*')]=Math['max'](-1.42,Math[_0x218059(0x1cc,'MWBO')](1.42,_0x578ec2['ODQYZ'](this[_0x218059(0x39a,'g&MC')][_0x218059(0x387,'dXO[')],_0x93cda1*0.0085)));}else{if(_0x578ec2[_0x218059(0x4e1,'U5o$')](this['pointers']['size'],0x2)){const _0x4cdd8b=this[_0x218059(0x248,'MWBO')]();if(this['prevPinchDist']){const _0x3643b1=_0x578ec2['bGpJe'](_0x578ec2['Ihadg'](this['prevPinchDist'],_0x4cdd8b),0.014);this[_0x218059(0x179,'Nz[t')][_0x218059(0x3ce,'#%uT')]=Math['max'](3.3,Math[_0x218059(0x153,'e!hA')](7.8,_0x578ec2['jSDsr'](this[_0x218059(0x1dc,'%#LR')][_0x218059(0x436,'cyeW')],_0x3643b1)));}this[_0x218059(0x481,'g&MC')]=_0x4cdd8b;}}});const _0x1a317f=_0x40e8ac=>{const _0x148a5a=_0x3301b6;this['pointers']['delete'](_0x40e8ac[_0x148a5a(0x1a3,'cyeW')]);if(_0xbb0f38['Twqvw'](this[_0x148a5a(0x49f,'bp*(')][_0x148a5a(0x273,'$cfk')],0x2))this[_0x148a5a(0x400,'Nz[t')]=null;};_0x39698e['addEventListener'](_0x3301b6(0x17e,'Nz[t'),_0x1a317f),_0x39698e[_0x3301b6(0x44f,'TER5')](_0xbb0f38[_0x3301b6(0x1ba,'v[EJ')],_0x1a317f),_0x39698e['addEventListener'](_0xbb0f38['gswyC'],_0x30fd87=>{const _0x3cfe2f=_0x3301b6;_0x30fd87['preventDefault'](),this['target'][_0x3cfe2f(0x436,'cyeW')]=Math[_0x3cfe2f(0x26a,'oaqe')](3.3,Math['min'](7.8,_0xbb0f38['nvupc'](this[_0x3cfe2f(0x351,']5Y0')][_0x3cfe2f(0x401,'t@rl')],_0xbb0f38['lfCOa'](_0x30fd87['deltaY'],0.003))));},{'passive':![]});});}[_0x1fda99(0x151,'^y1#')](){const _0x73bd05=_0x1fda99,_0x21614e=Array[_0x73bd05(0x3ca,'%lT!')](this[_0x73bd05(0x12c,'^y1#')]['values']());return Math[_0x73bd05(0x31e,'o@!)')](_0x21614e[0x0]['x']-_0x21614e[0x1]['x'],_0x21614e[0x0]['y']-_0x21614e[0x1]['y']);}[_0x1fda99(0x142,'v[EJ')](_0x467e00,_0x5f3c95,_0x311628=this['def'][_0x1fda99(0x145,'$cfk')]){const _0x4d04ca=_0x1fda99;this[_0x4d04ca(0x381,')YOr')]['theta']=_0x467e00,this[_0x4d04ca(0x26f,'cyeW')][_0x4d04ca(0x292,'N#QB')]=Math[_0x4d04ca(0x53e,'%#LR')](-1.42,Math[_0x4d04ca(0x2c6,'ecY7')](1.42,_0x5f3c95)),this[_0x4d04ca(0x334,'8uw[')][_0x4d04ca(0x18e,'O3Kn')]=_0x311628;}[_0x1fda99(0x20b,'MWBO')](){const _0x5115b3=_0x1fda99;if(this[_0x5115b3(0x4e8,'x6^K')])this['onReset']();this[_0x5115b3(0x467,'o@!)')](this['def'][_0x5115b3(0x533,'&6vs')],this[_0x5115b3(0x35a,')YOr')][_0x5115b3(0x4f9,'$cfk')],this[_0x5115b3(0x255,'I%U2')][_0x5115b3(0x3be,'CHzX')]);}[_0x1fda99(0x353,'g&MC')](){const _0xd4159d=_0x1fda99,_0x5a42ef={'oXTPI':function(_0xf2d984,_0x3eb410){return _0xf2d984-_0x3eb410;},'xMzWU':function(_0x1dc1fd,_0x199591){return _0x1dc1fd*_0x199591;},'tQHsP':function(_0x1ad342,_0x5b62f6){return _0x1ad342*_0x5b62f6;}},_0x318d00=0.16;this[_0xd4159d(0x3fa,'t@rl')][_0xd4159d(0x254,'$cfk')]+=_0x5a42ef['oXTPI'](this[_0xd4159d(0x28c,'VOHV')]['theta'],this['cur'][_0xd4159d(0x2b1,'%#LR')])*_0x318d00,this[_0xd4159d(0x456,'0]GZ')][_0xd4159d(0x4ce,'zP8n')]+=_0x5a42ef[_0xd4159d(0x4d7,'MWBO')](_0x5a42ef[_0xd4159d(0x2e0,'o@!)')](this[_0xd4159d(0x17c,'oaqe')][_0xd4159d(0x387,'dXO[')],this['cur']['phi']),_0x318d00),this[_0xd4159d(0x2fa,'oqNF')]['radius']+=_0x5a42ef[_0xd4159d(0x188,'MWBO')](_0x5a42ef[_0xd4159d(0x100,'zP8n')](this[_0xd4159d(0x308,'VJtk')][_0xd4159d(0x1e0,'TER5')],this['cur'][_0xd4159d(0x3ce,'#%uT')]),_0x318d00);const _0xb9762b=this[_0xd4159d(0x376,'Nz[t')][_0xd4159d(0x499,'[QCH')],_0x1aef8b=Math[_0xd4159d(0x275,'I%U2')](this[_0xd4159d(0x152,'O3Kn')][_0xd4159d(0x129,'U7Tp')]),_0x3bba1c=_0x5a42ef[_0xd4159d(0x428,'T1AU')](_0x5a42ef[_0xd4159d(0x389,'zWD2')](_0xb9762b,_0x1aef8b),Math[_0xd4159d(0x2d7,'QBb(')](this[_0xd4159d(0x30e,'PkeK')]['theta'])),_0x1d4f94=_0xb9762b*Math[_0xd4159d(0x1c9,'t%i]')](this[_0xd4159d(0x24c,'$cfk')]['phi']),_0xe8d20b=_0x5a42ef['xMzWU'](_0xb9762b,_0x1aef8b)*Math[_0xd4159d(0x2ee,'ti]V')](this['cur'][_0xd4159d(0x3a2,'oaqe')]);this[_0xd4159d(0x25f,'#%uT')][_0xd4159d(0x20c,'PkeK')](_0x569c58=>{const _0x1fd9d7=_0xd4159d;_0x569c58['position']['set'](_0x3bba1c,_0x1d4f94,_0xe8d20b),_0x569c58[_0x1fd9d7(0x51c,'dXO[')](0x0,0x0,0x0);});}}function createRendererAndScene(_0x2d62b9,_0x28f9e7=0xf8fafc){const _0x3a3b59=_0x1fda99,_0x1b95a9={'BlDLH':function(_0x265465,_0x51ea28){return _0x265465||_0x51ea28;},'obodx':function(_0xdbbc24,_0x244bc7){return _0xdbbc24!==_0x244bc7;},'RVeKp':'undefined'},_0x19ff74=new THREE[(_0x3a3b59(0x33d,'v[EJ'))]();_0x19ff74[_0x3a3b59(0x2f7,'fn1M')]=new THREE[(_0x3a3b59(0x2c1,'N#QB'))](_0x28f9e7);const _0x5b871f=new THREE['PerspectiveCamera'](0x22,0x1,0.1,0x28),_0x5c33aa=new THREE[(_0x3a3b59(0x4fb,'v[EJ'))]({'antialias':!![],'alpha':![],'powerPreference':_0x3a3b59(0x1b1,'QBb(')});_0x5c33aa[_0x3a3b59(0x2dd,'MWBO')]=!![],_0x5c33aa['setPixelRatio'](Math['min'](window[_0x3a3b59(0x383,'O3Kn')]||0x1,0x2)),_0x2d62b9[_0x3a3b59(0x535,'fn1M')]='',_0x2d62b9[_0x3a3b59(0x52e,'w@ln')](_0x5c33aa[_0x3a3b59(0x261,'0]GZ')]);const _0x2b3cb4=new THREE['HemisphereLight'](0xffffff,0x94a3b8,0.88);_0x19ff74[_0x3a3b59(0x2e1,'3UAm')](_0x2b3cb4);const _0x3af3ad=new THREE[(_0x3a3b59(0x1c2,'[QCH'))](0xffffff,0.78);_0x3af3ad[_0x3a3b59(0x2ed,'v[EJ')][_0x3a3b59(0xf6,'PkeK')](4.5,6.5,5.5),_0x19ff74[_0x3a3b59(0x306,'t%i]')](_0x3af3ad);const _0x612f1a=new THREE[(_0x3a3b59(0x16f,'TER5'))](0xe0f2fe,0.38);_0x612f1a['position'][_0x3a3b59(0x430,'bp*(')](-0x5,1.5,-0x4),_0x19ff74[_0x3a3b59(0x13c,'oaqe')](_0x612f1a);function _0x559fc9(){const _0x25e413=_0x3a3b59,_0x24fadb=_0x2d62b9[_0x25e413(0x1d7,'cyeW')],_0x692c2e=_0x2d62b9[_0x25e413(0x1aa,'#%uT')];if(_0x1b95a9[_0x25e413(0x543,'v[EJ')](!_0x24fadb,!_0x692c2e))return;_0x5b871f[_0x25e413(0x295,'oaqe')]=_0x24fadb/_0x692c2e,_0x5b871f[_0x25e413(0x15a,'g&MC')](),_0x5c33aa[_0x25e413(0x1ad,'VOHV')](_0x24fadb,_0x692c2e,![]);}if(_0x1b95a9[_0x3a3b59(0x154,'T1AU')](typeof ResizeObserver,_0x1b95a9['RVeKp'])){const _0x31937b=new ResizeObserver(()=>_0x559fc9());_0x31937b['observe'](_0x2d62b9);}return{'scene':_0x19ff74,'camera':_0x5b871f,'renderer':_0x5c33aa,'resize':_0x559fc9};}function disposeGroup(_0x50d6a8){const _0x2d77b3=_0x1fda99;if(!_0x50d6a8)return;_0x50d6a8[_0x2d77b3(0x230,'O3Kn')](_0x4120eb=>{const _0x4cb682=_0x2d77b3;if(_0x4120eb[_0x4cb682(0x118,'x6^K')])_0x4120eb['geometry'][_0x4cb682(0x322,'O3Kn')]();if(_0x4120eb['material']){if(Array['isArray'](_0x4120eb['material']))_0x4120eb['material']['forEach'](_0x5df1eb=>_0x5df1eb[_0x4cb682(0x375,'fn1M')]());else _0x4120eb['material']['dispose']();}});}function createCapGroup(_0x55910d,_0x3d3a92,_0x1ab803,_0xbba7bf,_0x28689c=0.004){const _0x494aca=_0x1fda99,_0x45f33b={'MQoep':function(_0x26598c,_0x56a31b){return _0x26598c>_0x56a31b;}},_0x39dcd8=new THREE['Group'](),_0x2c22eb=new THREE['MeshStandardMaterial']({'color':_0x1ab803,'roughness':0.36,'metalness':0.04,'side':THREE[_0x494aca(0x40c,']5Y0')],'depthWrite':!![],'depthTest':!![],'polygonOffset':!![],'polygonOffsetFactor':-0x1,'polygonOffsetUnits':-0x1}),_0xe4ac8f=new THREE['Mesh'](_0x55910d,_0x2c22eb);_0xe4ac8f[_0x494aca(0xf4,'3UAm')]=0x2,_0x39dcd8[_0x494aca(0x493,'CHzX')](_0xe4ac8f);if(_0x3d3a92&&_0x45f33b['MQoep'](_0x3d3a92['length'],0x1)){const _0x3ea7cd=new THREE[(_0x494aca(0x1f1,'t@rl'))]()[_0x494aca(0x14a,'T1AU')](_0x3d3a92),_0xc827d2=new THREE[(_0x494aca(0x2cf,'x6^K'))]({'color':_0xbba7bf,'depthTest':!![]}),_0x54165c=new THREE[(_0x494aca(0x4e0,'N#QB'))](_0x3ea7cd,_0xc827d2);_0x54165c[_0x494aca(0x3df,'f9h[')]['z']=_0x28689c,_0x54165c[_0x494aca(0x422,'zWD2')]=0x3,_0x39dcd8[_0x494aca(0x37b,'dXO[')](_0x54165c);}return _0x39dcd8;}function createHoledBlade(_0x202d1e,_0x55839f,_0x348a3e){const _0x406693=_0x1fda99,_0x4ecf0c={'koeZA':function(_0x43a549,_0x56a07e){return _0x43a549/_0x56a07e;},'VWkQw':function(_0x261363,_0x422841){return _0x261363/_0x422841;},'rVtFE':function(_0x2155f7,_0x4dddb5){return _0x2155f7>=_0x4dddb5;}},_0xc4542f=_0x4ecf0c['koeZA'](_0x202d1e,0x2),_0x3367a3=_0x4ecf0c[_0x406693(0x268,'^y1#')](_0x55839f,0x2),_0x56d48d=new THREE[(_0x406693(0x342,'Nz[t'))]();_0x56d48d[_0x406693(0x194,'g&MC')](-_0xc4542f,-_0x3367a3),_0x56d48d[_0x406693(0x435,'VOHV')](_0xc4542f,-_0x3367a3),_0x56d48d[_0x406693(0x517,'PkeK')](_0xc4542f,_0x3367a3),_0x56d48d[_0x406693(0x1c8,'zWD2')](-_0xc4542f,_0x3367a3),_0x56d48d['closePath']();if(_0x348a3e&&_0x4ecf0c[_0x406693(0x370,'TER5')](_0x348a3e['length'],0x3)){const _0x42e963=new THREE[(_0x406693(0x341,'g&MC'))]();_0x42e963[_0x406693(0x276,'N#QB')](_0x348a3e[0x0]['x'],_0x348a3e[0x0]['y']);for(let _0x2dd668=0x1;_0x2dd668<_0x348a3e[_0x406693(0x3c3,'dXO[')];_0x2dd668++){_0x42e963['lineTo'](_0x348a3e[_0x2dd668]['x'],_0x348a3e[_0x2dd668]['y']);}_0x42e963['closePath'](),_0x56d48d[_0x406693(0x2bc,'oqNF')]['push'](_0x42e963);}const _0x1ef606=new THREE['ShapeGeometry'](_0x56d48d),_0x15d971=new THREE[(_0x406693(0x169,'oqNF'))]({'color':0xfef3c7,'transparent':!![],'opacity':0.34,'side':THREE[_0x406693(0x4d6,'T1AU')],'depthWrite':![],'depthTest':!![]}),_0xf4b6cd=new THREE['Mesh'](_0x1ef606,_0x15d971);_0xf4b6cd['renderOrder']=0x3;const _0x2a7716=[new THREE['Vector3'](-_0xc4542f,-_0x3367a3,0x0),new THREE[(_0x406693(0x2a8,'e!hA'))](_0xc4542f,-_0x3367a3,0x0),new THREE[(_0x406693(0x50f,'^y1#'))](_0xc4542f,_0x3367a3,0x0),new THREE['Vector3'](-_0xc4542f,_0x3367a3,0x0),new THREE[(_0x406693(0x19f,')YOr'))](-_0xc4542f,-_0x3367a3,0x0)],_0xc1e985=new THREE[(_0x406693(0x50c,'zP8n'))](new THREE[(_0x406693(0x115,'fn1M'))]()['setFromPoints'](_0x2a7716),new THREE[(_0x406693(0x36a,'g&MC'))]({'color':0xd97706,'transparent':!![],'opacity':0.85,'depthTest':!![]}));return _0xc1e985[_0x406693(0x187,'VOHV')]=0x3,_0xf4b6cd['add'](_0xc1e985),_0xf4b6cd;}const L1_R=0.86,L1_H=2.02;let l1Three=null,l1OpenProg=0x0;function initLayer1Three(){const _0x2dcb88=_0x1fda99,_0x281f44={'OPVxg':_0x2dcb88(0x1fe,'TER5'),'MyQAu':function(_0xa4a87b,_0x5232b4){return _0xa4a87b(_0x5232b4);}};if(!window[_0x2dcb88(0x300,'v[EJ')]||l1Three)return;const _0x1dbfde=document[_0x2dcb88(0x137,')YOr')](_0x281f44[_0x2dcb88(0x1f9,'o@!)')]),_0xc9333a=createRendererAndScene(_0x1dbfde,0xf8fafc),_0x5637fb=new TouchOrbitController(_0xc9333a[_0x2dcb88(0xec,'VJtk')]['domElement'],_0xc9333a[_0x2dcb88(0x4cf,'0]GZ')],0.54,0.36,5.4,{'onOrbitStart':()=>{const _0x33e64f=_0x2dcb88;if(l1Three)l1Three[_0x33e64f(0x48a,'oaqe')]=![];},'onReset':()=>{const _0x282f7c=_0x2dcb88;if(l1Three)l1Three[_0x282f7c(0x304,'U5o$')]=![];}}),_0x2f0d6d=new THREE[(_0x2dcb88(0x4a6,'w@ln'))]();_0xc9333a[_0x2dcb88(0x4d0,'Nkyt')][_0x2dcb88(0xf7,'QBb(')](_0x2f0d6d),l1Three={..._0xc9333a,'orbit':_0x5637fb,'root':_0x2f0d6d,'halfA':null,'halfB':null,'halfAObj':null,'halfBObj':null,'alphaA':0x1,'alphaB':0x1,'faceView':![],'planeMesh':null,'normal':new THREE[(_0x2dcb88(0x423,'fn1M'))](0x0,0x1,0x0),'planeA':new THREE[(_0x2dcb88(0x477,'TER5'))](new THREE[(_0x2dcb88(0x4d2,'Nz[t'))](0x0,0x1,0x0),0x0),'planeB':new THREE['Plane'](new THREE[(_0x2dcb88(0x4d5,'zWD2'))](0x0,-0x1,0x0),0x0)},_0x281f44[_0x2dcb88(0x3a7,'zP8n')](buildLayer1Geometry,state['l1Cut']),_0xc9333a[_0x2dcb88(0x302,'zP8n')]();}function buildLayer1Geometry(_0x5a8743){const _0x26ad1f=_0x1fda99,_0x8f1f8d={'lXQVd':function(_0x1bb27b,_0x4e9a72){return _0x1bb27b/_0x4e9a72;},'OtcpK':function(_0x42d0a1,_0x4fd1ab){return _0x42d0a1*_0x4fd1ab;},'MkuwQ':function(_0x805a72,_0x44e16a){return _0x805a72===_0x44e16a;},'WjuYk':function(_0x44b733,_0x595a31){return _0x44b733*_0x595a31;},'xAqLy':function(_0x5ed11b,_0x2c568b){return _0x5ed11b*_0x2c568b;},'Szpyo':function(_0x52de62,_0x35cae2){return _0x52de62*_0x35cae2;},'ntqPg':_0x26ad1f(0x19a,'v[EJ'),'DqNRp':function(_0x22477c,_0x3cd35f){return _0x22477c/_0x3cd35f;},'nRKyK':function(_0x3f8d15,_0x35fa9e){return _0x3f8d15/_0x35fa9e;},'csbWk':function(_0x454e8a,_0x2fda4b){return _0x454e8a<_0x2fda4b;},'sjDSG':function(_0x176ce2,_0x5108d5){return _0x176ce2/_0x5108d5;},'caVNF':function(_0x3597a7,_0x54bece){return _0x3597a7*_0x54bece;},'jHXyF':function(_0x1286a1,_0xad5c0a){return _0x1286a1===_0xad5c0a;},'JLhhq':function(_0x637f84,_0x45f0b4,_0x254706,_0xba58c5,_0x35b212,_0x2bfdd8){return _0x637f84(_0x45f0b4,_0x254706,_0xba58c5,_0x35b212,_0x2bfdd8);},'ZchcA':function(_0x30c1bf,_0x56346d,_0x260e3e,_0x4e70f6){return _0x30c1bf(_0x56346d,_0x260e3e,_0x4e70f6);},'YAxEp':function(_0x258b7e,_0x822cdf){return _0x258b7e(_0x822cdf);}};if(!l1Three)return;disposeGroup(l1Three['root']),l1Three[_0x26ad1f(0x432,'oaqe')][_0x26ad1f(0x11b,'0]GZ')]();let _0x155f4b,_0x5df088,_0x3fe9c5,_0x532521,_0x38f68a,_0x4d43b7,_0x370c87=2.55,_0x46959f=2.55;const _0x215900=_0x8f1f8d['lXQVd'](_0x8f1f8d['OtcpK'](0x1c,Math['PI']),0xb4);if(_0x8f1f8d['MkuwQ'](_0x5a8743,0x0)){_0x155f4b=new THREE[(_0x26ad1f(0x4d2,'Nz[t'))](0x1,0x0,0x0),_0x5df088=new THREE[(_0x26ad1f(0x19e,'dF8n'))](0x0,0x0,-0x1),_0x3fe9c5=new THREE[(_0x26ad1f(0x347,'%#LR'))](0x0,0x1,0x0),_0x532521=new THREE[(_0x26ad1f(0x2e7,'f9h['))](L1_R,0x48),_0x38f68a=[],_0x4d43b7=[];for(let _0x45b682=0x0;_0x45b682<0x48;_0x45b682++){const _0x538b42=_0x8f1f8d[_0x26ad1f(0x4b2,'3UAm')](_0x8f1f8d['xAqLy'](_0x45b682/0x48,Math['PI']),0x2),_0x3e5819=_0x8f1f8d[_0x26ad1f(0x4ea,'mCT*')](Math[_0x26ad1f(0x51a,'oaqe')](_0x538b42),L1_R),_0x398fe5=_0x8f1f8d[_0x26ad1f(0x2a0,'f9h[')](Math[_0x26ad1f(0x2db,')YOr')](_0x538b42),L1_R);_0x38f68a['push'](new THREE[(_0x26ad1f(0x1d8,'0]GZ'))](_0x3e5819,_0x398fe5,0x0)),_0x4d43b7[_0x26ad1f(0x32c,'TER5')](new THREE[(_0x26ad1f(0x178,'%lT!'))](_0x3e5819,_0x398fe5));}}else{if(_0x8f1f8d[_0x26ad1f(0x31d,'fn1M')](_0x5a8743,0x1)){const _0x210c01=_0x8f1f8d[_0x26ad1f(0x22b,'CHzX')][_0x26ad1f(0x27d,'zP8n')]('|');let _0x595982=0x0;while(!![]){switch(_0x210c01[_0x595982++]){case'0':_0x532521=new THREE[(_0x26ad1f(0x40d,'U5o$'))](_0x8f1f8d[_0x26ad1f(0x4f1,'U5o$')](L1_R,0x2),L1_H);continue;case'1':_0x46959f=2.6;continue;case'2':_0x155f4b=new THREE[(_0x26ad1f(0x457,']5Y0'))](0x0,0x0,-0x1);continue;case'3':_0x3fe9c5=new THREE[(_0x26ad1f(0x423,'fn1M'))](0x1,0x0,0x0);continue;case'4':_0x4d43b7=_0x38f68a[_0x26ad1f(0x2c9,'O3Kn')](_0x110385=>new THREE['Vector2'](_0x110385['x'],_0x110385['y']));continue;case'5':_0x370c87=2.5;continue;case'6':_0x38f68a=[new THREE[(_0x26ad1f(0x31a,'QBb('))](-L1_R,_0x8f1f8d[_0x26ad1f(0x354,'MWBO')](-L1_H,0x2),0x0),new THREE[(_0x26ad1f(0x229,'MWBO'))](L1_R,_0x8f1f8d['nRKyK'](-L1_H,0x2),0x0),new THREE[(_0x26ad1f(0x2a8,'e!hA'))](L1_R,_0x8f1f8d[_0x26ad1f(0x195,')YOr')](L1_H,0x2),0x0),new THREE[(_0x26ad1f(0x21f,'v[EJ'))](-L1_R,_0x8f1f8d[_0x26ad1f(0x263,'U7Tp')](L1_H,0x2),0x0)];continue;case'7':_0x5df088=new THREE['Vector3'](0x0,0x1,0x0);continue;}break;}}else{_0x155f4b=new THREE[(_0x26ad1f(0x203,'dXO['))](Math[_0x26ad1f(0x223,'MWBO')](_0x215900),Math[_0x26ad1f(0x2ac,'f9h[')](_0x215900),0x0),_0x5df088=new THREE[(_0x26ad1f(0x50f,'^y1#'))](0x0,0x0,-0x1),_0x3fe9c5=new THREE[(_0x26ad1f(0x377,'O3Kn'))](-Math[_0x26ad1f(0x43a,'#%uT')](_0x215900),Math[_0x26ad1f(0x476,')YOr')](_0x215900),0x0);const _0x4dc83c=L1_R/Math['cos'](_0x215900),_0x22b64c=L1_R,_0x3c94ac=new THREE[(_0x26ad1f(0x22a,'ti]V'))]();_0x38f68a=[],_0x4d43b7=[];for(let _0x3a9731=0x0;_0x8f1f8d['csbWk'](_0x3a9731,0x50);_0x3a9731++){const _0x359ca8=_0x8f1f8d[_0x26ad1f(0x29d,'cyeW')](_0x3a9731,0x50)*Math['PI']*0x2,_0x2fa30e=_0x8f1f8d[_0x26ad1f(0x227,'TER5')](Math['cos'](_0x359ca8),_0x4dc83c),_0x29f751=_0x8f1f8d[_0x26ad1f(0x50b,'g&MC')](Math['sin'](_0x359ca8),_0x22b64c);if(_0x8f1f8d[_0x26ad1f(0x199,'TER5')](_0x3a9731,0x0))_0x3c94ac[_0x26ad1f(0x269,'cyeW')](_0x2fa30e,_0x29f751);else _0x3c94ac['lineTo'](_0x2fa30e,_0x29f751);_0x38f68a['push'](new THREE[(_0x26ad1f(0x414,'TER5'))](_0x2fa30e,_0x29f751,0x0)),_0x4d43b7[_0x26ad1f(0x21c,'e!hA')](new THREE[(_0x26ad1f(0x513,'U7Tp'))](_0x2fa30e,_0x29f751));}_0x3c94ac['closePath'](),_0x532521=new THREE[(_0x26ad1f(0x520,'mCT*'))](_0x3c94ac),_0x370c87=2.85,_0x46959f=2.4;}}const _0xdf27c2=new THREE[(_0x26ad1f(0x291,'w@ln'))]()[_0x26ad1f(0x2a5,'g&MC')](_0x155f4b,_0x5df088,_0x3fe9c5),_0x513192=new THREE['Quaternion']()[_0x26ad1f(0x106,'$cfk')](_0xdf27c2);l1Three[_0x26ad1f(0x345,'w@ln')]['copy'](_0x3fe9c5);const _0x323cb8=new THREE[(_0x26ad1f(0x10d,'0]GZ'))](_0x3fe9c5[_0x26ad1f(0x523,'T1AU')](),0x0),_0x3c6f5a=new THREE[(_0x26ad1f(0x382,'w@ln'))](_0x3fe9c5[_0x26ad1f(0x4cc,'#%uT')]()[_0x26ad1f(0x48c,'0]GZ')](),0x0);l1Three[_0x26ad1f(0x3ea,'t@rl')]=_0x323cb8,l1Three['planeB']=_0x3c6f5a;const _0xf83f32=new THREE[(_0x26ad1f(0x2ae,'3UAm'))](L1_R,L1_R,L1_H,0x48,0x1,![]),_0x55fb21=new THREE[(_0x26ad1f(0x12f,'Nkyt'))]({'color':0x60a5fa,'roughness':0.42,'metalness':0.04,'clippingPlanes':[_0x323cb8],'side':THREE[_0x26ad1f(0x51f,'$cfk')],'depthWrite':!![],'depthTest':!![]}),_0x3172d6=new THREE[(_0x26ad1f(0x41b,'MWBO'))](),_0x41bdf0=new THREE['Mesh'](_0xf83f32,_0x55fb21);_0x3172d6[_0x26ad1f(0x514,']5Y0')](_0x41bdf0);const _0x294284=createCapGroup(_0x532521[_0x26ad1f(0x1d1,'w@ln')](),_0x38f68a,0xf59e0b,0xb45309,-0.004);_0x294284[_0x26ad1f(0x162,'%p3$')][_0x26ad1f(0x506,'U7Tp')](_0x513192),_0x3172d6[_0x26ad1f(0x164,'O3Kn')](_0x294284);const _0x4466ee=new THREE[(_0x26ad1f(0x101,'t@rl'))]({'color':0x3b82f6,'roughness':0.44,'metalness':0.04,'clippingPlanes':[_0x3c6f5a],'side':THREE[_0x26ad1f(0x37f,'ecY7')],'depthWrite':!![],'depthTest':!![]}),_0x1aa1c1=new THREE['Group'](),_0xad8e44=new THREE[(_0x26ad1f(0x1b6,'w@ln'))](_0xf83f32,_0x4466ee);_0x1aa1c1['add'](_0xad8e44);const _0xe6ceb7=_0x8f1f8d[_0x26ad1f(0x3d8,'%#LR')](createCapGroup,_0x532521['clone'](),_0x38f68a,0xf59e0b,0xb45309,0.004);_0xe6ceb7[_0x26ad1f(0x265,'TER5')][_0x26ad1f(0x25d,'$cfk')](_0x513192),_0x1aa1c1[_0x26ad1f(0x346,'zP8n')](_0xe6ceb7);const _0x4fb60a=_0x8f1f8d[_0x26ad1f(0x49a,'PkeK')](createHoledBlade,_0x370c87,_0x46959f,_0x4d43b7);_0x4fb60a[_0x26ad1f(0x191,'N#QB')][_0x26ad1f(0x3cb,')YOr')](_0x513192),l1Three[_0x26ad1f(0x3a3,'&6vs')]=_0x3172d6,l1Three[_0x26ad1f(0x537,'8uw[')]=_0x1aa1c1,l1Three[_0x26ad1f(0x454,'%p3$')]={'group':_0x3172d6,'bodyMesh':_0x41bdf0,'bodyMat':_0x55fb21,'capMesh':_0x294284[_0x26ad1f(0x410,'Cvv1')][0x0],'capMat':_0x294284[_0x26ad1f(0x1c3,'mCT*')][0x0][_0x26ad1f(0x49d,'U5o$')],'rimLine':_0x294284[_0x26ad1f(0x4b3,'VJtk')][0x1]||null,'rimMat':_0x294284[_0x26ad1f(0x1c3,'mCT*')][0x1]?_0x294284['children'][0x1][_0x26ad1f(0x14f,'O3Kn')]:null},l1Three[_0x26ad1f(0x447,'oaqe')]={'group':_0x1aa1c1,'bodyMesh':_0xad8e44,'bodyMat':_0x4466ee,'capMesh':_0xe6ceb7['children'][0x0],'capMat':_0xe6ceb7[_0x26ad1f(0x3ef,'v[EJ')][0x0][_0x26ad1f(0x33c,'MWBO')],'rimLine':_0xe6ceb7['children'][0x1]||null,'rimMat':_0xe6ceb7['children'][0x1]?_0xe6ceb7['children'][0x1][_0x26ad1f(0x11e,')YOr')]:null},l1Three[_0x26ad1f(0x460,'t@rl')]=0x1,l1Three[_0x26ad1f(0x4b9,'Nkyt')]=0x1,l1Three[_0x26ad1f(0x4be,'TER5')]=![],l1Three['planeMesh']=_0x4fb60a,l1Three[_0x26ad1f(0x122,'0]GZ')][_0x26ad1f(0x306,'t%i]')](_0x3172d6,_0x1aa1c1,_0x4fb60a),l1OpenProg=state[_0x26ad1f(0x1d6,'VOHV')]?0x1:0x0,_0x8f1f8d[_0x26ad1f(0x298,'Cvv1')](applyLayer1Gap,l1OpenProg);}function applyHalfAlpha(_0x2aeb40,_0x4c050d){const _0xe4bd9d=_0x1fda99,_0x1e18db={'PfXTC':function(_0x546297,_0x4b86ad){return _0x546297>_0x4b86ad;},'moQmH':function(_0x1017b2,_0x4b43d9){return _0x1017b2<_0x4b43d9;},'AkXdq':function(_0x4cc6b9,_0x305389){return _0x4cc6b9!==_0x305389;},'kiMxX':function(_0x2b005c,_0xc92071){return _0x2b005c*_0xc92071;}};if(!_0x2aeb40)return;const _0x246180=_0x1e18db['PfXTC'](_0x4c050d,0.015);_0x2aeb40[_0xe4bd9d(0xf2,'e!hA')][_0xe4bd9d(0x503,')YOr')]=_0x246180;if(!_0x246180)return;const _0x3b97f2=_0x1e18db[_0xe4bd9d(0x102,'t@rl')](_0x4c050d,0.99);_0x2aeb40['bodyMat'][_0xe4bd9d(0x3bb,'N#QB')]!==_0x3b97f2&&(_0x2aeb40[_0xe4bd9d(0x44b,'ti]V')][_0xe4bd9d(0x2fe,'w@ln')]=_0x3b97f2,_0x2aeb40[_0xe4bd9d(0x36f,'O3Kn')]['needsUpdate']=!![]),_0x2aeb40[_0xe4bd9d(0x45c,'oaqe')]['opacity']=_0x4c050d,_0x2aeb40[_0xe4bd9d(0x251,'VOHV')][_0xe4bd9d(0x4c7,'dXO[')]=!_0x3b97f2,_0x2aeb40[_0xe4bd9d(0x4a4,'w@ln')]['renderOrder']=_0x3b97f2?0x4:0x1,_0x1e18db['AkXdq'](_0x2aeb40[_0xe4bd9d(0x232,'O3Kn')][_0xe4bd9d(0x111,'CHzX')],_0x3b97f2)&&(_0x2aeb40[_0xe4bd9d(0x4bd,'VJtk')][_0xe4bd9d(0xf3,'$cfk')]=_0x3b97f2,_0x2aeb40[_0xe4bd9d(0x1f8,'t%i]')]['needsUpdate']=!![]),_0x2aeb40['capMat']['opacity']=_0x3b97f2?_0x1e18db[_0xe4bd9d(0x241,'O3Kn')](_0x4c050d,0.55):0x1,_0x2aeb40[_0xe4bd9d(0x44d,'Nkyt')][_0xe4bd9d(0x253,'T1AU')]=!_0x3b97f2,_0x2aeb40['capMesh'][_0xe4bd9d(0x278,'bp*(')]=_0x3b97f2?0x4:0x2,_0x2aeb40['rimMat']&&(_0x1e18db['AkXdq'](_0x2aeb40[_0xe4bd9d(0x1c6,'%lT!')][_0xe4bd9d(0x18b,'t%i]')],_0x3b97f2)&&(_0x2aeb40[_0xe4bd9d(0x258,']5Y0')]['transparent']=_0x3b97f2,_0x2aeb40[_0xe4bd9d(0x487,'8uw[')]['needsUpdate']=!![]),_0x2aeb40[_0xe4bd9d(0x4a9,'U7Tp')]['opacity']=_0x3b97f2?_0x1e18db[_0xe4bd9d(0x468,'e!hA')](_0x4c050d,0.72):0x1,_0x2aeb40[_0xe4bd9d(0x320,'U7Tp')][_0xe4bd9d(0xe9,'U7Tp')]=_0x3b97f2?0x5:0x3);}function updateLayer1Transparency(){const _0x2748e8=_0x1fda99,_0x57bbcc={'IjXCa':function(_0x4fb266,_0x49df5d){return _0x4fb266>=_0x49df5d;},'ptFoq':function(_0x6943a7,_0x47405f){return _0x6943a7>_0x47405f;},'bICwT':function(_0x3b3ee6,_0x8ace3d){return _0x3b3ee6*_0x8ace3d;},'MUqGS':function(_0x26085a,_0x20c811){return _0x26085a/_0x20c811;},'dkgnF':function(_0x2eb64c,_0x3954de){return _0x2eb64c-_0x3954de;},'LmHve':function(_0x39a2d0,_0x2254ac){return _0x39a2d0>=_0x2254ac;},'HGSgo':function(_0x393873,_0x492736){return _0x393873*_0x492736;},'gUdvs':function(_0x216226,_0x314050){return _0x216226-_0x314050;},'XjIuH':function(_0x3b5ca6,_0x582697){return _0x3b5ca6-_0x582697;},'ziXuu':function(_0x465192,_0x554f45,_0x12a918){return _0x465192(_0x554f45,_0x12a918);},'oOWHs':'l1FaceBtn','QDOYm':'active'};if(!l1Three||!l1Three[_0x2748e8(0x12e,'PkeK')]||!l1Three[_0x2748e8(0x189,'t@rl')])return;const _0x5235b5=l1Three['camera'][_0x2748e8(0x540,'PkeK')]['clone']()[_0x2748e8(0x113,'dXO[')](),_0x509079=_0x5235b5[_0x2748e8(0x2a2,'t%i]')](l1Three[_0x2748e8(0x350,'0]GZ')]);let _0x23bc70=0x1,_0x49a911=0x1;if(l1Three[_0x2748e8(0x34e,'%#LR')]&&state[_0x2748e8(0x20d,'O3Kn')]){if(_0x57bbcc[_0x2748e8(0x250,'cyeW')](_0x509079,0x0))_0x23bc70=0x0;else _0x49a911=0x0;}else{if(_0x57bbcc[_0x2748e8(0x494,'#%uT')](l1OpenProg,0.04)){const _0x1a8d93=Math['abs'](_0x509079),_0x88f8f7=_0x57bbcc[_0x2748e8(0x1f6,'dF8n')](Math[_0x2748e8(0x175,'Cvv1')](0x0,Math[_0x2748e8(0x343,'8uw[')](0x1,_0x57bbcc[_0x2748e8(0x46e,'CHzX')](_0x57bbcc[_0x2748e8(0x24a,'w@ln')](_0x1a8d93,0.12),0.43))),Math[_0x2748e8(0x1b0,'T1AU')](0x1,l1OpenProg*1.4)),_0x3a8f08=0x1-_0x57bbcc['bICwT'](_0x88f8f7,0.8);if(_0x57bbcc[_0x2748e8(0x3b0,'ti]V')](_0x509079,0x0))_0x23bc70=_0x3a8f08;else _0x49a911=_0x3a8f08;}}l1Three['alphaA']+=(_0x23bc70-l1Three['alphaA'])*0.18,l1Three[_0x2748e8(0x1af,'O3Kn')]+=_0x57bbcc['HGSgo'](_0x57bbcc[_0x2748e8(0x1a6,'Nkyt')](_0x49a911,l1Three['alphaB']),0.18);if(Math[_0x2748e8(0x31f,'0]GZ')](_0x57bbcc['XjIuH'](_0x23bc70,l1Three[_0x2748e8(0x386,'QBb(')]))<0.004)l1Three['alphaA']=_0x23bc70;if(Math[_0x2748e8(0x27a,'PkeK')](_0x57bbcc[_0x2748e8(0x313,'w@ln')](_0x49a911,l1Three['alphaB']))<0.004)l1Three['alphaB']=_0x49a911;applyHalfAlpha(l1Three[_0x2748e8(0x38c,'ti]V')],l1Three[_0x2748e8(0x305,'U7Tp')]),_0x57bbcc[_0x2748e8(0x48d,'U5o$')](applyHalfAlpha,l1Three[_0x2748e8(0x211,'3UAm')],l1Three[_0x2748e8(0x53c,'QBb(')]);const _0x21b97b=document[_0x2748e8(0x2b6,'zP8n')](_0x57bbcc[_0x2748e8(0x461,'^y1#')]);if(_0x21b97b)_0x21b97b[_0x2748e8(0x333,'Nz[t')][_0x2748e8(0x143,'0]GZ')](_0x57bbcc[_0x2748e8(0x406,'[QCH')],l1Three[_0x2748e8(0x1bd,'%lT!')]&&state[_0x2748e8(0x35f,'%#LR')]);}function applyLayer1Gap(_0x5f1beb){const _0x4a088f=_0x1fda99,_0x42b462={'bvPyd':function(_0x2709f9,_0xbb472e){return _0x2709f9*_0xbb472e;},'KTssV':function(_0xe595d9,_0x48f039){return _0xe595d9*_0x48f039;},'kUKSw':function(_0x3d94c0,_0x3a0b1d){return _0x3d94c0*_0x3a0b1d;}};if(!l1Three||!l1Three[_0x4a088f(0x443,'MWBO')])return;const _0x33697c=l1Three[_0x4a088f(0x1ed,'CHzX')],_0x21bde2=_0x42b462[_0x4a088f(0x32f,'x6^K')](_0x5f1beb,1.18),_0x234e5e=_0x42b462[_0x4a088f(0x209,']5Y0')](_0x5f1beb,0.34);l1Three[_0x4a088f(0x116,'VJtk')][_0x4a088f(0x23a,'%p3$')][_0x4a088f(0x181,'ti]V')](_0x33697c)['multiplyScalar'](_0x21bde2),l1Three[_0x4a088f(0x107,'3UAm')][_0x4a088f(0x331,'VOHV')][_0x4a088f(0x36e,'x6^K')](_0x33697c)[_0x4a088f(0x156,'U5o$')](-_0x234e5e),l1Three[_0x4a088f(0x14b,')YOr')][_0x4a088f(0x1f7,'U7Tp')]=-_0x21bde2,l1Three[_0x4a088f(0x10e,'^y1#')][_0x4a088f(0x4dc,'%lT!')]=-_0x234e5e;const _0x57b43a=Math['max'](0x0,0x1-_0x42b462[_0x4a088f(0x272,'dF8n')](_0x5f1beb,2.8));l1Three[_0x4a088f(0x357,'dXO[')][_0x4a088f(0x287,'fn1M')]=_0x57b43a>0.02,l1Three['planeMesh']['material'][_0x4a088f(0x15b,'t%i]')]=_0x42b462[_0x4a088f(0xe7,'U7Tp')](0.36,_0x57b43a);}const CUP_POSES=[{'angle':0x0,'shape':'圆形'},{'angle':Math['PI']/0x2,'shape':_0x1fda99(0x45e,'ecY7')},{'angle':0x26*Math['PI']/0xb4,'shape':_0x1fda99(0x425,'Nkyt')}],CUP_R_OUT=0.84,CUP_R_IN=0.77,CUP_H=2.02,CUP_H_IN=1.88;let l2Three=null,l2TargetAngle=0x0,l2AngleCur=0x0,l2SloshCur=0x0,l2SloshVel=0x0,l2Time=0x0;function getShapeLabelByAngle(_0x2ca68f){const _0xe91827=_0x1fda99,_0x5d0462={'UlKgj':function(_0x1eb2f5,_0x1b8423){return _0x1eb2f5/_0x1b8423;},'ralgF':function(_0x44530e,_0x260772){return _0x44530e*_0x260772;},'FxidC':function(_0x199966,_0x570bc2){return _0x199966<_0x570bc2;},'oXPCw':function(_0x278e0c,_0xe1ad97){return _0x278e0c>_0xe1ad97;},'UbDbk':'长方形'},_0x4eac22=Math['abs'](_0x5d0462['UlKgj'](_0x5d0462[_0xe91827(0x11d,'mCT*')](_0x2ca68f,0xb4),Math['PI']));if(_0x5d0462[_0xe91827(0x36b,'VJtk')](_0x4eac22,0x5))return'圆形';if(_0x5d0462[_0xe91827(0x23f,']5Y0')](_0x4eac22,0x54))return _0x5d0462[_0xe91827(0x176,'0]GZ')];return _0xe91827(0x40e,'oqNF');}function buildWaterSectionGeometry(_0x24d0d0,_0x117247,_0x3c471d){const _0x3d8ffb=_0x1fda99,_0x4ed10a={'tINJl':function(_0x54b1b4,_0x2b6a55){return _0x54b1b4/_0x2b6a55;},'HsXQl':function(_0x5df064,_0x2212a3){return _0x5df064<_0x2212a3;},'cmnLf':function(_0x9a694c,_0xe691c3){return _0x9a694c*_0xe691c3;},'pComE':function(_0x44beea,_0x5b144d){return _0x44beea/_0x5b144d;},'sklPZ':function(_0x11e24f,_0x46c365){return _0x11e24f*_0x46c365;},'JjEqD':function(_0x319c7d,_0xf9f8c3){return _0x319c7d>_0xf9f8c3;},'DsjDf':function(_0x2fe47e,_0x175d27){return _0x2fe47e*_0x175d27;},'QjHOU':function(_0x292064,_0x4df143){return _0x292064/_0x4df143;}},_0x300baa=_0x4ed10a[_0x3d8ffb(0x445,'Nz[t')](_0x117247,0x2),_0x226264=Math['cos'](_0x3c471d),_0x3e635f=Math[_0x3d8ffb(0x32d,'T1AU')](_0x3c471d);if(_0x4ed10a[_0x3d8ffb(0x545,'%#LR')](Math['abs'](_0x226264),0.04)){const _0x5a1abf=[new THREE[(_0x3d8ffb(0x46f,'t@rl'))](-_0x300baa,-_0x24d0d0),new THREE['Vector2'](_0x300baa,-_0x24d0d0),new THREE[(_0x3d8ffb(0x126,'O3Kn'))](_0x300baa,_0x24d0d0),new THREE[(_0x3d8ffb(0x509,'VJtk'))](-_0x300baa,_0x24d0d0)],_0x2a9632=new THREE[(_0x3d8ffb(0x332,'v[EJ'))](_0x5a1abf),_0x1fbf53=new THREE[(_0x3d8ffb(0x1b4,'e!hA'))](_0x2a9632);_0x1fbf53[_0x3d8ffb(0x41c,'ti]V')](_0x4ed10a['tINJl'](-Math['PI'],0x2));const _0x352959=[new THREE[(_0x3d8ffb(0x141,'t@rl'))](-_0x300baa,0x0,-_0x24d0d0),new THREE['Vector3'](_0x300baa,0x0,-_0x24d0d0),new THREE['Vector3'](_0x300baa,0x0,_0x24d0d0),new THREE['Vector3'](-_0x300baa,0x0,_0x24d0d0),new THREE[(_0x3d8ffb(0x4f2,'g&MC'))](-_0x300baa,0x0,-_0x24d0d0)];return{'geo':_0x1fbf53,'rim':_0x352959};}const _0x10fd5d=Math['min'](_0x24d0d0,_0x300baa*Math[_0x3d8ffb(0x51b,'Nkyt')](_0x226264/Math[_0x3d8ffb(0x1ff,'%p3$')](0.0001,Math[_0x3d8ffb(0x27a,'PkeK')](_0x3e635f)))),_0x2f10f7=0x48,_0x55406b=[],_0x26fce6=[];for(let _0x57c2ac=0x0;_0x57c2ac<_0x2f10f7;_0x57c2ac++){const _0x5bb155=_0x4ed10a[_0x3d8ffb(0x315,'v[EJ')](_0x4ed10a[_0x3d8ffb(0x220,'#%uT')](_0x4ed10a[_0x3d8ffb(0x193,'VJtk')](_0x57c2ac,_0x2f10f7),Math['PI']),0x2);let _0x3f69b=_0x4ed10a[_0x3d8ffb(0xfc,'e!hA')](Math[_0x3d8ffb(0x260,'U5o$')](_0x5bb155),_0x24d0d0),_0x5a39cb=_0x4ed10a['cmnLf'](Math['sin'](_0x5bb155),_0x24d0d0);_0x4ed10a[_0x3d8ffb(0x441,'fn1M')](Math['abs'](_0x3f69b),_0x10fd5d)&&(_0x3f69b=Math[_0x3d8ffb(0x284,'e!hA')](_0x3f69b)*_0x10fd5d,_0x5a39cb=Math[_0x3d8ffb(0x526,'O3Kn')](_0x5a39cb)*Math['sqrt'](Math['max'](0x0,_0x4ed10a['cmnLf'](_0x24d0d0,_0x24d0d0)-_0x4ed10a[_0x3d8ffb(0x266,'Nz[t')](_0x3f69b,_0x3f69b))));const _0x232b78=_0x4ed10a['QjHOU'](_0x3f69b,_0x226264),_0x11be71=_0x5a39cb;_0x55406b['push'](new THREE['Vector2'](_0x232b78,-_0x11be71)),_0x26fce6[_0x3d8ffb(0x405,'g&MC')](new THREE['Vector3'](_0x232b78,0x0,_0x11be71));}_0x26fce6[_0x3d8ffb(0x103,'oaqe')](_0x26fce6[0x0][_0x3d8ffb(0x426,'oaqe')]());const _0x5b6836=new THREE[(_0x3d8ffb(0x2ad,'f9h['))](_0x55406b),_0x19e642=new THREE[(_0x3d8ffb(0x4e7,'o@!)'))](_0x5b6836);return _0x19e642[_0x3d8ffb(0x4e6,'mCT*')](_0x4ed10a[_0x3d8ffb(0x182,'CHzX')](-Math['PI'],0x2)),{'geo':_0x19e642,'rim':_0x26fce6};}function initLayer2Three(){const _0x2c22f1=_0x1fda99,_0x3d966b={'CWLuk':function(_0x1d9c74,_0x39ebe7){return _0x1d9c74/_0x39ebe7;},'eqlcs':function(_0x43f2fe,_0x1a0d5b){return _0x43f2fe+_0x1a0d5b;},'LKITQ':function(_0x12b433,_0xd69ab0){return _0x12b433*_0xd69ab0;},'cZqHq':_0x2c22f1(0x26e,'%p3$'),'MkPOR':function(_0x3cde2a,_0x26e403,_0x47eb6a){return _0x3cde2a(_0x26e403,_0x47eb6a);},'AGMrb':function(_0x3970ee,_0x47b509){return _0x3970ee-_0x47b509;},'NCwiB':function(_0x33060f,_0x28a6f6){return _0x33060f-_0x28a6f6;},'osice':function(_0x4826cb,_0xe8033f){return _0x4826cb+_0xe8033f;},'lIYVO':function(_0x48b563,_0x569012){return _0x48b563/_0x569012;},'WPJkp':function(_0x1b9645,_0x468f05){return _0x1b9645+_0x468f05;},'GIVuO':function(_0x3cf190,_0x4fd039){return _0x3cf190-_0x4fd039;},'hMpkF':function(_0x5ac82a,_0x4404dd){return _0x5ac82a/_0x4404dd;},'ynWOD':function(_0x20c31e,_0x493296){return _0x20c31e/_0x493296;}};if(!window[_0x2c22f1(0x35d,'#%uT')]||l2Three)return;const _0x3c388f=document[_0x2c22f1(0x44a,'w@ln')](_0x2c22f1(0x2f1,'Nkyt')),_0x5e78ba=document[_0x2c22f1(0x1ae,'T1AU')](_0x3d966b[_0x2c22f1(0x49e,'^y1#')]),_0x10fd9d=_0x3d966b[_0x2c22f1(0x38d,'o@!)')](createRendererAndScene,_0x3c388f,0xf8fafc),_0x1d4116=_0x3d966b['MkPOR'](createRendererAndScene,_0x5e78ba,0xf1f5f9),_0x1508f9=new TouchOrbitController([_0x10fd9d['renderer']['domElement'],_0x1d4116[_0x2c22f1(0x51d,']5Y0')]['domElement']],[_0x10fd9d[_0x2c22f1(0x47e,'ecY7')],_0x1d4116[_0x2c22f1(0x483,'o@!)')]],0.34,0.34,5.2,{'onSingleDrag':(_0x3902b2,_0x41e3cc)=>{const _0x4e52d1=_0x2c22f1;if(!state['l2Frozen'])return l2TargetAngle=Math['max'](_0x3d966b['CWLuk'](-Math['PI'],0x2),Math[_0x4e52d1(0x2d4,']5Y0')](_0x3d966b[_0x4e52d1(0x485,'0]GZ')](Math['PI'],0x2),_0x3d966b[_0x4e52d1(0x146,'#%uT')](l2TargetAngle,_0x3d966b[_0x4e52d1(0x45b,'O3Kn')](_0x3902b2,0.008)))),document['getElementById'](_0x4e52d1(0x28b,'ecY7'))[_0x4e52d1(0x3ac,'g&MC')]=getShapeLabelByAngle(l2TargetAngle),!![];return![];}}),_0x193edf=new THREE[(_0x2c22f1(0x1a4,'t%i]'))](),_0x3e685b=new THREE[(_0x2c22f1(0x3db,'VOHV'))](),_0x1c7ae9=new THREE['Plane'](new THREE['Vector3'](0x0,-0x1,0x0),0x0),_0x54873c=new THREE[(_0x2c22f1(0x4af,'Cvv1'))](new THREE[(_0x2c22f1(0x2cd,'f9h['))](0x0,0x1,0x0),0x0),_0x2618ca=new THREE['CylinderGeometry'](CUP_R_IN,CUP_R_IN,CUP_H_IN,0x48,0x1,![]),_0x4476f2=new THREE['MeshStandardMaterial']({'color':0x2563eb,'roughness':0.4,'metalness':0.04,'clippingPlanes':[_0x1c7ae9],'side':THREE[_0x2c22f1(0x4e9,'t%i]')],'depthWrite':!![]}),_0x39f789=new THREE[(_0x2c22f1(0x21e,'fn1M'))]({'color':0x60a5fa,'roughness':0.45,'transparent':!![],'opacity':0.28,'clippingPlanes':[_0x54873c],'side':THREE['FrontSide'],'depthWrite':![]}),_0x49fbfb=new THREE[(_0x2c22f1(0x42a,'dF8n'))](_0x2618ca,_0x4476f2);_0x49fbfb[_0x2c22f1(0x355,'t%i]')]=0x1;const _0x36dd90=new THREE[(_0x2c22f1(0x3fc,'ecY7'))](_0x2618ca,_0x39f789);_0x36dd90[_0x2c22f1(0x22f,'TER5')]=0x4,_0x3e685b['add'](_0x49fbfb,_0x36dd90);const _0x17a77c=new THREE[(_0x2c22f1(0x2cb,'^y1#'))]();_0x193edf[_0x2c22f1(0x325,'fn1M')](_0x3e685b,_0x17a77c),_0x10fd9d['scene'][_0x2c22f1(0x2fd,'T1AU')](_0x193edf);const _0x589c3c=new THREE[(_0x2c22f1(0x41b,'MWBO'))](),_0x507d44=new THREE[(_0x2c22f1(0x109,'O3Kn'))](),_0x258e72=new THREE[(_0x2c22f1(0x3b7,'QBb('))](new THREE[(_0x2c22f1(0x1ef,'w@ln'))](0x0,-0x1,0x0),0x0),_0x1d270d=new THREE[(_0x2c22f1(0x1c4,'t@rl'))](_0x3d966b[_0x2c22f1(0x34f,'e!hA')](CUP_R_IN,0.012),_0x3d966b['NCwiB'](CUP_R_IN,0.012),_0x3d966b[_0x2c22f1(0x46c,'$cfk')](CUP_H_IN,0.02),0x48,0x1,![]),_0x5ade6b=new THREE['MeshPhysicalMaterial']({'color':0x284c7,'emissive':0x369a1,'emissiveIntensity':0.18,'roughness':0.14,'metalness':0.02,'transparent':!![],'opacity':0.84,'clippingPlanes':[_0x258e72],'side':THREE[_0x2c22f1(0x2c7,'%p3$')],'depthWrite':!![],'depthTest':!![]}),_0x10f06f=new THREE[(_0x2c22f1(0x37e,'o@!)'))](_0x1d270d,_0x5ade6b);_0x10f06f[_0x2c22f1(0x3d5,'VJtk')]=0x2,_0x507d44['add'](_0x10f06f);const _0xcaa19=new THREE[(_0x2c22f1(0x1e3,'oaqe'))](new THREE['CylinderGeometry'](_0x3d966b[_0x2c22f1(0x3f2,'VJtk')](CUP_R_OUT,0.03),CUP_R_OUT+0.02,0.22,0x40),new THREE['MeshStandardMaterial']({'color':0xb68952,'roughness':0.62,'metalness':0.02}));_0xcaa19[_0x2c22f1(0x247,'zP8n')]['y']=_0x3d966b['eqlcs'](_0x3d966b[_0x2c22f1(0x431,'U5o$')](CUP_H,0x2),0.08),_0xcaa19['renderOrder']=0x1,_0x507d44['add'](_0xcaa19);const _0x447191=new THREE[(_0x2c22f1(0x462,'U7Tp'))](new THREE[(_0x2c22f1(0x12d,'o@!)'))](_0x3d966b[_0x2c22f1(0x404,'8uw[')](CUP_R_IN,0.01),CUP_R_IN+0.01,0.12,0x40),new THREE[(_0x2c22f1(0x120,'o@!)'))]({'color':0xe5e7eb,'roughness':0.5}));_0x447191['position']['y']=_0x3d966b['NCwiB'](_0x3d966b[_0x2c22f1(0x1dd,'w@ln')](CUP_H,0x2),0.05),_0x447191['renderOrder']=0x1,_0x507d44[_0x2c22f1(0x325,'fn1M')](_0x447191);const _0x810fab=new THREE[(_0x2c22f1(0x339,'cyeW'))](new THREE[(_0x2c22f1(0x4a3,'x6^K'))](CUP_R_OUT,CUP_R_OUT,CUP_H,0x48,0x1,!![]),new THREE[(_0x2c22f1(0x47d,'$cfk'))]({'color':0xe0f2fe,'roughness':0.06,'metalness':0.06,'clearcoat':0x1,'clearcoatRoughness':0.08,'transparent':!![],'opacity':0.24,'side':THREE[_0x2c22f1(0x507,'&6vs')],'depthWrite':![]}));_0x810fab[_0x2c22f1(0x17f,'MWBO')]=0x6,_0x507d44['add'](_0x810fab);const _0x5adde1=new THREE[(_0x2c22f1(0x373,'v[EJ'))](new THREE['CylinderGeometry'](CUP_R_OUT,CUP_R_OUT*0.96,0.1,0x40),new THREE[(_0x2c22f1(0x1c5,'N#QB'))]({'color':0xbae6fd,'roughness':0.12,'transparent':!![],'opacity':0.42,'depthWrite':![]}));_0x5adde1[_0x2c22f1(0x495,'QBb(')]['y']=_0x3d966b[_0x2c22f1(0x2fc,'%lT!')](-CUP_H,0x2)-0.01,_0x5adde1[_0x2c22f1(0x39e,'Nkyt')]=0x6,_0x507d44[_0x2c22f1(0x2b9,'#%uT')](_0x5adde1);const _0x4047b0=new THREE[(_0x2c22f1(0x27b,'%p3$'))](new THREE[(_0x2c22f1(0x4ac,'t@rl'))](CUP_R_OUT,0.014,0xc,0x40),new THREE[(_0x2c22f1(0x2e8,'Cvv1'))]({'color':0x94a3b8,'transparent':!![],'opacity':0.55,'depthWrite':![]}));_0x4047b0[_0x2c22f1(0x390,'o@!)')]['x']=_0x3d966b[_0x2c22f1(0x233,'v[EJ')](Math['PI'],0x2),_0x4047b0['position']['y']=_0x3d966b[_0x2c22f1(0x1e7,'e!hA')](_0x3d966b['hMpkF'](CUP_H,0x2),0.02),_0x4047b0[_0x2c22f1(0x30a,'o@!)')]=0x7,_0x507d44[_0x2c22f1(0x403,'8uw[')](_0x4047b0);const _0x236f26=_0x4047b0[_0x2c22f1(0x371,'&6vs')]();_0x236f26[_0x2c22f1(0x228,'zWD2')]['y']=_0x3d966b['WPJkp'](_0x3d966b['ynWOD'](-CUP_H,0x2),0.02),_0x507d44[_0x2c22f1(0x514,']5Y0')](_0x236f26);const _0x257e01=new THREE[(_0x2c22f1(0x19b,'oaqe'))]();_0x589c3c['add'](_0x507d44,_0x257e01),_0x1d4116[_0x2c22f1(0x529,'#%uT')][_0x2c22f1(0x13b,'bp*(')](_0x589c3c),l2Three={'leftBase':_0x10fd9d,'rightBase':_0x1d4116,'orbit':_0x1508f9,'leftCylPivot':_0x3e685b,'leftCapHolder':_0x17a77c,'leftClipLower':_0x1c7ae9,'leftClipUpper':_0x54873c,'cupPivot':_0x507d44,'waterSurfaceHolder':_0x257e01,'waterClipPlane':_0x258e72},l2TargetAngle=CUP_POSES[state['l2Pose']]['angle'],l2AngleCur=l2TargetAngle,rebuildLayer2Surface(l2AngleCur,0x0),_0x10fd9d[_0x2c22f1(0x501,'x6^K')](),_0x1d4116[_0x2c22f1(0x4bf,'dXO[')]();}function rebuildLayer2Surface(_0x3caa2b,_0x351d59){const _0x3f4385=_0x1fda99,_0x4863a6={'itcuL':function(_0x46bb1a,_0x13e141){return _0x46bb1a+_0x13e141;},'TjODo':function(_0x337be5,_0x3fe3e5,_0x3ae404,_0x159e58){return _0x337be5(_0x3fe3e5,_0x3ae404,_0x159e58);},'JjGJj':function(_0x4a98f1,_0x42c1a3){return _0x4a98f1-_0x42c1a3;},'EmROI':function(_0x2eddab,_0x946e25){return _0x2eddab-_0x946e25;},'czlfp':function(_0x828f98,_0x515fd0){return _0x828f98(_0x515fd0);},'bSLSq':function(_0x5d8ee4,_0x5d82b3){return _0x5d8ee4(_0x5d82b3);}};if(!l2Three)return;l2Three[_0x3f4385(0x4fe,'[QCH')][_0x3f4385(0x3e7,'&6vs')]['z']=-_0x3caa2b,l2Three[_0x3f4385(0x3b8,'VJtk')]['rotation']['z']=-_0x3caa2b;const _0x423780=new THREE[(_0x3f4385(0x3f4,'Cvv1'))](-Math[_0x3f4385(0x534,'oqNF')](_0x351d59),Math['cos'](_0x351d59),0x0)[_0x3f4385(0x1a2,'$cfk')]();l2Three[_0x3f4385(0x20e,'w@ln')][_0x3f4385(0x205,'^y1#')](_0x423780['clone']()[_0x3f4385(0x192,'zWD2')](),0x0),l2Three[_0x3f4385(0x524,'mCT*')][_0x3f4385(0x225,'t%i]')](new THREE[(_0x3f4385(0x4c9,'x6^K'))](0x0,-0x1,0x0),0x0),l2Three[_0x3f4385(0x39c,'dXO[')]['set'](new THREE[(_0x3f4385(0x457,']5Y0'))](0x0,0x1,0x0),0x0);const _0x277510=_0x4863a6['itcuL'](_0x3caa2b,_0x351d59),{geo:_0x1014d9,rim:_0x24d936}=_0x4863a6[_0x3f4385(0x40f,'e!hA')](buildWaterSectionGeometry,_0x4863a6[_0x3f4385(0x1cf,'$cfk')](CUP_R_IN,0.012),_0x4863a6[_0x3f4385(0x3da,'8uw[')](CUP_H_IN,0.02),_0x277510),{geo:_0x370934,rim:_0x25dd26}=_0x4863a6['TjODo'](buildWaterSectionGeometry,CUP_R_IN,CUP_H_IN,_0x3caa2b);_0x4863a6[_0x3f4385(0x480,'e!hA')](disposeGroup,l2Three[_0x3f4385(0x222,'dXO[')]),l2Three[_0x3f4385(0x168,'dF8n')]['clear']();const _0x275192=new THREE[(_0x3f4385(0x3b1,'zWD2'))]({'color':0xf59e0b,'roughness':0.32,'metalness':0.04,'side':THREE['DoubleSide'],'depthWrite':!![],'polygonOffset':!![],'polygonOffsetFactor':-0x1,'polygonOffsetUnits':-0x1}),_0x559cdd=new THREE['Mesh'](_0x370934,_0x275192);_0x559cdd[_0x3f4385(0x3ec,'CHzX')]=0x2,l2Three['leftCapHolder'][_0x3f4385(0xf7,'QBb(')](_0x559cdd);const _0x1f12f7=new THREE['Line'](new THREE[(_0x3f4385(0x167,'oqNF'))]()['setFromPoints'](_0x25dd26),new THREE[(_0x3f4385(0x32b,'v[EJ'))]({'color':0xb45309}));_0x1f12f7['position']['y']=0.005,_0x1f12f7[_0x3f4385(0x187,'VOHV')]=0x3,l2Three['leftCapHolder']['add'](_0x1f12f7),_0x4863a6['bSLSq'](disposeGroup,l2Three[_0x3f4385(0x455,'fn1M')]),l2Three['waterSurfaceHolder'][_0x3f4385(0x502,'U5o$')](),l2Three[_0x3f4385(0x416,'Cvv1')][_0x3f4385(0x4a7,'[QCH')]['z']=_0x351d59;const _0x492864=new THREE[(_0x3f4385(0x119,'8uw['))]({'color':state[_0x3f4385(0x448,'CHzX')]?0x38bdf8:0xea5e9,'emissive':0x284c7,'emissiveIntensity':state[_0x3f4385(0x234,'o@!)')]?0.24:0.16,'roughness':state[_0x3f4385(0x155,'TER5')]?0.22:0.08,'metalness':0.04,'clearcoat':0x1,'transparent':!![],'opacity':state['l2Frozen']?0.94:0.88,'side':THREE[_0x3f4385(0x37c,'cyeW')],'depthWrite':!![],'polygonOffset':!![],'polygonOffsetFactor':-0x1,'polygonOffsetUnits':-0x1}),_0x402c92=new THREE[(_0x3f4385(0xf1,'PkeK'))](_0x1014d9,_0x492864);_0x402c92[_0x3f4385(0x14d,'Cvv1')]=0x3,l2Three[_0x3f4385(0x311,'3UAm')][_0x3f4385(0x239,'[QCH')](_0x402c92);const _0x179330=new THREE[(_0x3f4385(0x4b6,'O3Kn'))]()[_0x3f4385(0x4b8,'x6^K')](_0x24d936),_0x566765=new THREE['LineDashedMaterial']({'color':0xef4444,'dashSize':0.1,'gapSize':0.06,'depthTest':!![]}),_0x55e66c=new THREE[(_0x3f4385(0x2ef,'t@rl'))](_0x179330,_0x566765);_0x55e66c['computeLineDistances'](),_0x55e66c[_0x3f4385(0x317,'dXO[')]['y']=0.008,_0x55e66c['renderOrder']=0x5,l2Three[_0x3f4385(0x2d1,'mCT*')][_0x3f4385(0x4c4,'ti]V')](_0x55e66c);}const L3_R=0.92,L3_H=2.15;let l3Three=null;function initLayer3Three(){const _0x464618=_0x1fda99,_0x3d1ede={'QxKVY':_0x464618(0x3ad,'CHzX'),'VeTNx':function(_0x3fc70a,_0x1f08cc,_0x15b06e){return _0x3fc70a(_0x1f08cc,_0x15b06e);},'GsJCG':function(_0x224825){return _0x224825();}};if(!window['THREE']||l3Three)return;const _0x288246=document['getElementById'](_0x3d1ede[_0x464618(0x53d,'t@rl')]),_0x5967a5=_0x3d1ede[_0x464618(0x29b,'w@ln')](createRendererAndScene,_0x288246,0xf8fafc),_0x1844a8=new TouchOrbitController(_0x5967a5[_0x464618(0x1de,'MWBO')]['domElement'],_0x5967a5[_0x464618(0x20f,'ti]V')],0.58,0.34,5.1),_0x299a3b=new THREE[(_0x464618(0x518,'$cfk'))](),_0x26979c=new THREE[(_0x464618(0x134,'mCT*'))]();_0x5967a5[_0x464618(0x207,'[QCH')]['add'](_0x299a3b,_0x26979c),l3Three={..._0x5967a5,'orbit':_0x1844a8,'solidGroup':_0x299a3b,'dynamicGroup':_0x26979c,'clipSolid':new THREE['Plane'](new THREE[(_0x464618(0x202,'t%i]'))](0x0,-0x1,0x0),0x0),'clipGhost':new THREE[(_0x464618(0x110,'N#QB'))](new THREE[(_0x464618(0x3f4,'Cvv1'))](0x0,0x1,0x0),0x0),'currentMode':-0x1},rebuildLayer3Solid(state[_0x464618(0x4a5,'^y1#')]),_0x3d1ede[_0x464618(0x172,'%p3$')](updateLayer3Slice3D),_0x5967a5[_0x464618(0x2ab,'N#QB')]();}function rebuildLayer3Solid(_0x17cedc){const _0x3c0bb3=_0x1fda99,_0x2e77da={'YyRIp':function(_0x560d65,_0x19c4dd){return _0x560d65(_0x19c4dd);},'seBgy':function(_0x53b467,_0x1223fc){return _0x53b467===_0x1223fc;}};if(!l3Three)return;l3Three[_0x3c0bb3(0x3e9,'MWBO')]=_0x17cedc,_0x2e77da[_0x3c0bb3(0x417,'3UAm')](disposeGroup,l3Three[_0x3c0bb3(0x38f,'O3Kn')]),l3Three[_0x3c0bb3(0x301,'oaqe')][_0x3c0bb3(0x42b,'%lT!')]();const _0x24ce4b=_0x17cedc===0x1||_0x2e77da[_0x3c0bb3(0x2dc,']5Y0')](_0x17cedc,0x3),_0x1fd895=_0x24ce4b?new THREE[(_0x3c0bb3(0x18d,'#%uT'))](L3_R,L3_H,0x48,0x1,![]):new THREE[(_0x3c0bb3(0x337,'#%uT'))](L3_R,L3_R,L3_H,0x48,0x1,![]),_0x573339=new THREE['MeshStandardMaterial']({'color':0x2563eb,'roughness':0.38,'metalness':0.06,'clippingPlanes':[l3Three['clipSolid']],'side':THREE['FrontSide'],'depthWrite':!![],'depthTest':!![]}),_0x3cd5d8=new THREE['Mesh'](_0x1fd895,_0x573339);_0x3cd5d8['renderOrder']=0x1;const _0x344ce4=new THREE['MeshStandardMaterial']({'color':0x3b82f6,'roughness':0.42,'metalness':0.04,'transparent':!![],'opacity':0.28,'clippingPlanes':[l3Three['clipGhost']],'side':THREE[_0x3c0bb3(0x114,'e!hA')],'depthWrite':![],'depthTest':!![]}),_0x513103=new THREE[(_0x3c0bb3(0x3d3,'I%U2'))](_0x1fd895,_0x344ce4);_0x513103['renderOrder']=0x4,l3Three[_0x3c0bb3(0x52b,'g&MC')][_0x3c0bb3(0x4c4,'ti]V')](_0x3cd5d8,_0x513103);}function updateLayer3Slice3D(){const _0x22ecaa=_0x1fda99,_0x348c46={'bhPpk':function(_0x13dd9e,_0x4dc3ba){return _0x13dd9e-_0x4dc3ba;},'xruLV':function(_0x4a4da6,_0x24948d){return _0x4a4da6*_0x24948d;},'uRxhO':function(_0x12720a,_0x34ab41){return _0x12720a/_0x34ab41;},'wHDBg':function(_0x3f24af,_0xd64d04){return _0x3f24af-_0xd64d04;},'bsWmD':function(_0x5a1183,_0x5a55ef){return _0x5a1183/_0x5a55ef;},'vuBlU':function(_0x380c5d,_0x2c45c0){return _0x380c5d<=_0x2c45c0;},'ZxmLC':function(_0x5140d4,_0x7fffcc){return _0x5140d4*_0x7fffcc;},'uNQGH':function(_0x41b796,_0x4462e4){return _0x41b796*_0x4462e4;},'DZEbj':function(_0x172289,_0x2b74d1){return _0x172289*_0x2b74d1;},'xnhfA':function(_0x1e0d9b,_0xc07e68){return _0x1e0d9b*_0xc07e68;},'FjuFU':function(_0x1107a0,_0x244a02){return _0x1107a0*_0x244a02;},'eeZUE':function(_0x37ca89,_0x59409d){return _0x37ca89/_0x59409d;},'iNscU':function(_0x1faae0,_0x464265){return _0x1faae0/_0x464265;},'yKWtL':function(_0x481bff,_0x59961){return _0x481bff/_0x59961;},'knQwb':function(_0x2af81c,_0x5b5712){return _0x2af81c+_0x5b5712;},'YZEUY':function(_0xd3da0,_0x4f2cd0){return _0xd3da0/_0x4f2cd0;},'GdpbP':function(_0x5f1b32,_0x3078f5){return _0x5f1b32-_0x3078f5;},'OlVCp':function(_0xfbc4ea,_0x401962){return _0xfbc4ea/_0x401962;},'eKMxz':function(_0x55f55a,_0xd8a7bf){return _0x55f55a*_0xd8a7bf;},'McOPN':function(_0x3e45be,_0x485b81){return _0x3e45be*_0x485b81;},'cDbwA':function(_0x3c84d5,_0x1b3b7c){return _0x3c84d5!==_0x1b3b7c;},'XBhYy':function(_0x448ded,_0x140bfe){return _0x448ded(_0x140bfe);},'hptpy':function(_0xf76ed1,_0x40f4bb){return _0xf76ed1===_0x40f4bb;},'nUlSm':function(_0x359492,_0x7407e1){return _0x359492*_0x7407e1;},'BDegW':function(_0x1c55fe,_0x5451bd){return _0x1c55fe/_0x5451bd;},'DBtmk':function(_0x2142ef,_0x4018d6){return _0x2142ef-_0x4018d6;},'EWVbD':function(_0x3dd8c0,_0x2c3057){return _0x3dd8c0<_0x2c3057;},'DPilW':function(_0x48a1e7,_0x899a84){return _0x48a1e7*_0x899a84;},'MFtRs':function(_0x1a2c6a,_0x352e1f){return _0x1a2c6a/_0x352e1f;},'KfvBf':function(_0x410ad3,_0x536c0a){return _0x410ad3*_0x536c0a;},'RoWkD':function(_0x5ce4d2,_0x1a6e3e){return _0x5ce4d2*_0x1a6e3e;},'fvJZB':function(_0x763cc1,_0xa1d31c){return _0x763cc1+_0xa1d31c;},'aRYVz':function(_0x4aad81,_0x300079){return _0x4aad81/_0x300079;},'rNWAc':function(_0x18f1da,_0x2e5b09){return _0x18f1da*_0x2e5b09;},'GfeuO':function(_0x1e08e6,_0x1bf740){return _0x1e08e6*_0x1bf740;},'FeDnE':function(_0x2eebf7,_0x3a83c0){return _0x2eebf7/_0x3a83c0;},'uLZLZ':function(_0x38c3cb,_0x2f4cbc){return _0x38c3cb/_0x2f4cbc;},'kfIEh':function(_0x46a7c8,_0x4d6ddf){return _0x46a7c8/_0x4d6ddf;},'bzMJA':function(_0x3717bb,_0x456959,_0x563406,_0x485eef,_0x1f80a9,_0x1ad15b){return _0x3717bb(_0x456959,_0x563406,_0x485eef,_0x1f80a9,_0x1ad15b);}};if(!l3Three)return;const _0xf5debd=state[_0x22ecaa(0x3f3,'PkeK')];if(_0x348c46[_0x22ecaa(0x12b,'Nkyt')](l3Three[_0x22ecaa(0x364,'QBb(')],_0xf5debd))rebuildLayer3Solid(_0xf5debd);_0x348c46[_0x22ecaa(0x184,'O3Kn')](disposeGroup,l3Three['dynamicGroup']),l3Three[_0x22ecaa(0x2cc,'^y1#')][_0x22ecaa(0x502,'U5o$')]();const _0x1e7de4=Math[_0x22ecaa(0x21a,'v[EJ')](0.12,Math['min'](0.88,state[_0x22ecaa(0x200,'U7Tp')])),_0x42cc61=state[_0x22ecaa(0x2b4,'ti]V')][_0xf5debd]||[],_0x11ce99=_0x348c46[_0x22ecaa(0x1eb,'ti]V')](_0xf5debd,0x0)||_0x348c46[_0x22ecaa(0x201,']5Y0')](_0xf5debd,0x1);let _0x1b7532,_0x1da923,_0x329d6e,_0x1254cc,_0x1d3155,_0xe383d5=2.55,_0x2c7e2f=2.55;if(_0x11ce99){const _0x5f4739=_0x348c46[_0x22ecaa(0x33f,'oaqe')](_0x348c46[_0x22ecaa(0x37d,')YOr')](0.5,_0x1e7de4),_0x348c46['xnhfA'](L3_H,0.84));l3Three['clipSolid']['set'](new THREE['Vector3'](0x0,-0x1,0x0),_0x5f4739),l3Three['clipGhost']['set'](new THREE[(_0x22ecaa(0x4d5,'zWD2'))](0x0,0x1,0x0),-_0x5f4739);const _0x31abf8=_0xf5debd===0x0?L3_R:_0x348c46[_0x22ecaa(0x424,'g&MC')](L3_R,_0x348c46['BDegW'](_0x348c46[_0x22ecaa(0x319,'[QCH')](L3_H/0x2,_0x5f4739),L3_H)),_0x52e654=Math[_0x22ecaa(0x3ae,'8uw[')](0.05,_0x31abf8);_0x1b7532=new THREE[(_0x22ecaa(0x196,'N#QB'))](_0x52e654,0x48),_0x1da923=[],_0x329d6e=[];for(let _0x2a1f2f=0x0;_0x348c46[_0x22ecaa(0x328,'oqNF')](_0x2a1f2f,0x48);_0x2a1f2f++){const _0x8e7c1c=_0x348c46[_0x22ecaa(0x283,'ti]V')](_0x348c46[_0x22ecaa(0x3a0,'t%i]')](_0x348c46[_0x22ecaa(0x123,'O3Kn')](_0x2a1f2f,0x48),Math['PI']),0x2),_0x1ae257=Math['cos'](_0x8e7c1c)*_0x52e654,_0x332d4a=_0x348c46[_0x22ecaa(0x3d0,'#%uT')](Math[_0x22ecaa(0x52d,'%lT!')](_0x8e7c1c),_0x52e654);_0x1da923[_0x22ecaa(0x3bc,'N#QB')](new THREE[(_0x22ecaa(0x377,'O3Kn'))](_0x1ae257,_0x332d4a,0x0)),_0x329d6e[_0x22ecaa(0x4d3,'bp*(')](new THREE['Vector2'](_0x1ae257,_0x332d4a));}_0x1254cc=new THREE[(_0x22ecaa(0x377,'O3Kn'))](0x0,_0x5f4739,0x0);const _0x5a96cc=new THREE[(_0x22ecaa(0x3e0,'bp*('))]()['makeBasis'](new THREE[(_0x22ecaa(0x217,'mCT*'))](0x1,0x0,0x0),new THREE[(_0x22ecaa(0x4f5,'CHzX'))](0x0,0x0,-0x1),new THREE['Vector3'](0x0,0x1,0x0));_0x1d3155=new THREE['Quaternion']()[_0x22ecaa(0x338,'w@ln')](_0x5a96cc),_0x42cc61[_0x22ecaa(0x429,'O3Kn')](_0x320e98=>{const _0x153ac8=_0x22ecaa,_0x148dd2=_0x348c46[_0x153ac8(0x4e2,'3UAm')](0.5,_0x320e98)*_0x348c46[_0x153ac8(0x4e4,'ecY7')](L3_H,0.84),_0x52401d=_0xf5debd===0x0?L3_R:L3_R*_0x348c46[_0x153ac8(0x44e,'QBb(')](_0x348c46[_0x153ac8(0x340,'%#LR')](_0x348c46[_0x153ac8(0x2f5,'8uw[')](L3_H,0x2),_0x148dd2),L3_H),_0x13bd98=[];for(let _0xc088e5=0x0;_0x348c46[_0x153ac8(0x180,'T1AU')](_0xc088e5,0x30);_0xc088e5++){const _0x255df4=_0x348c46[_0x153ac8(0x361,'Nz[t')](_0x348c46[_0x153ac8(0x4da,'zWD2')](_0xc088e5,0x30)*Math['PI'],0x2);_0x13bd98[_0x153ac8(0x2a3,'w@ln')](new THREE[(_0x153ac8(0x50f,'^y1#'))](Math[_0x153ac8(0x2da,'%#LR')](_0x255df4)*_0x52401d,_0x148dd2,_0x348c46[_0x153ac8(0x39d,'ecY7')](Math[_0x153ac8(0x4eb,'VOHV')](_0x255df4),_0x52401d)));}const _0x1c8ab5=new THREE[(_0x153ac8(0x29c,'^y1#'))](new THREE[(_0x153ac8(0x3cd,'0]GZ'))]()[_0x153ac8(0x43d,'ecY7')](_0x13bd98),new THREE[(_0x153ac8(0x2e2,'zP8n'))]({'color':0x10b981}));_0x1c8ab5[_0x153ac8(0x53b,'dXO[')]=0x5,l3Three[_0x153ac8(0x1f5,'I%U2')][_0x153ac8(0x458,'%lT!')](_0x1c8ab5);});}else{const _0x11d923=_0x348c46[_0x22ecaa(0x316,'ti]V')](_0x1e7de4,0.5)*_0x348c46[_0x22ecaa(0x4f0,'QBb(')](L3_R,1.72);l3Three[_0x22ecaa(0x492,'ecY7')]['set'](new THREE['Vector3'](-0x1,0x0,0x0),_0x11d923),l3Three[_0x22ecaa(0x463,'oaqe')][_0x22ecaa(0x41f,'8uw[')](new THREE[(_0x22ecaa(0x2ca,'U7Tp'))](0x1,0x0,0x0),-_0x11d923),_0x1254cc=new THREE['Vector3'](_0x11d923,0x0,0x0);const _0x1fc823=new THREE[(_0x22ecaa(0x51e,'%p3$'))]()['makeBasis'](new THREE['Vector3'](0x0,0x0,-0x1),new THREE['Vector3'](0x0,0x1,0x0),new THREE['Vector3'](0x1,0x0,0x0));_0x1d3155=new THREE[(_0x22ecaa(0x36c,'T1AU'))]()['setFromRotationMatrix'](_0x1fc823);const _0x1bf444=Math[_0x22ecaa(0x297,'VJtk')](Math['max'](0.01,L3_R*L3_R-_0x348c46[_0x22ecaa(0x3d2,'&6vs')](_0x11d923,_0x11d923)));if(_0x348c46[_0x22ecaa(0x12a,'CHzX')](_0xf5debd,0x2))_0x1b7532=new THREE['PlaneGeometry'](_0x348c46[_0x22ecaa(0x50d,'dXO[')](_0x1bf444,0x2),L3_H),_0x1da923=[new THREE[(_0x22ecaa(0x352,'oqNF'))](-_0x1bf444,-L3_H/0x2,0x0),new THREE[(_0x22ecaa(0x336,'T1AU'))](_0x1bf444,-L3_H/0x2,0x0),new THREE[(_0x22ecaa(0x36d,'%p3$'))](_0x1bf444,_0x348c46[_0x22ecaa(0x420,'oaqe')](L3_H,0x2),0x0),new THREE['Vector3'](-_0x1bf444,_0x348c46[_0x22ecaa(0x312,'f9h[')](L3_H,0x2),0x0)],_0x329d6e=_0x1da923[_0x22ecaa(0x2d6,'#%uT')](_0x201c71=>new THREE[(_0x22ecaa(0x3a1,'o@!)'))](_0x201c71['x'],_0x201c71['y']));else{const _0x5205b4=new THREE['Shape']();_0x1da923=[],_0x329d6e=[];const _0x41307c=0x30;for(let _0x1d6844=0x0;_0x1d6844<=_0x41307c;_0x1d6844++){const _0x390124=_0x348c46[_0x22ecaa(0x521,'g&MC')](-_0x1bf444,_0x348c46[_0x22ecaa(0x50e,'U7Tp')](_0x348c46['aRYVz'](_0x1d6844,_0x41307c),_0x348c46[_0x22ecaa(0x2c3,'TER5')](0x2,_0x1bf444))),_0x4e7942=_0x348c46['DBtmk'](L3_H/0x2,_0x348c46[_0x22ecaa(0x15e,'g&MC')](_0x348c46[_0x22ecaa(0x2d3,'%lT!')](L3_H,L3_R),Math[_0x22ecaa(0x183,'g&MC')](_0x11d923*_0x11d923+_0x390124*_0x390124)));if(_0x348c46[_0x22ecaa(0x201,']5Y0')](_0x1d6844,0x0))_0x5205b4[_0x22ecaa(0x125,'MWBO')](-_0x390124,-L3_H/0x2);_0x5205b4[_0x22ecaa(0x31c,'Cvv1')](-_0x390124,_0x4e7942),_0x1da923[_0x22ecaa(0x519,'[QCH')](new THREE['Vector3'](-_0x390124,_0x4e7942,0x0)),_0x329d6e[_0x22ecaa(0x496,'^y1#')](new THREE[(_0x22ecaa(0x48f,'N#QB'))](-_0x390124,_0x4e7942));}_0x5205b4['lineTo'](-_0x1bf444,_0x348c46[_0x22ecaa(0x3f5,'I%U2')](-L3_H,0x2)),_0x5205b4[_0x22ecaa(0x488,'t@rl')](),_0x1da923[_0x22ecaa(0x1a1,'cyeW')](new THREE[(_0x22ecaa(0x482,'3UAm'))](-_0x1bf444,-L3_H/0x2,0x0)),_0x329d6e['push'](new THREE[(_0x22ecaa(0x208,'t%i]'))](-_0x1bf444,_0x348c46[_0x22ecaa(0x27f,'ti]V')](-L3_H,0x2))),_0x1b7532=new THREE[(_0x22ecaa(0x2f2,'dXO['))](_0x5205b4);}_0x42cc61[_0x22ecaa(0x10f,'VOHV')](_0x2dd688=>{const _0x382ecd=_0x22ecaa,_0x2c58fd=_0x348c46[_0x382ecd(0x4f8,'VOHV')](_0x2dd688-0.5,_0x348c46[_0x382ecd(0x3c7,'t%i]')](L3_R,1.72)),_0x4331c1=Math[_0x382ecd(0x1b9,'ti]V')](Math[_0x382ecd(0x4db,'O3Kn')](0.01,_0x348c46[_0x382ecd(0x531,'VJtk')](L3_R,L3_R)-_0x2c58fd*_0x2c58fd)),_0x10be04=[];if(_0xf5debd===0x2)_0x10be04[_0x382ecd(0x4a1,'zWD2')](new THREE['Vector3'](_0x2c58fd,_0x348c46['eeZUE'](-L3_H,0x2),-_0x4331c1),new THREE[(_0x382ecd(0x1d8,'0]GZ'))](_0x2c58fd,_0x348c46[_0x382ecd(0x246,'Nkyt')](L3_H,0x2),-_0x4331c1),new THREE[(_0x382ecd(0x2a8,'e!hA'))](_0x2c58fd,L3_H/0x2,_0x4331c1),new THREE['Vector3'](_0x2c58fd,_0x348c46[_0x382ecd(0x303,')YOr')](-L3_H,0x2),_0x4331c1),new THREE[(_0x382ecd(0x202,'t%i]'))](_0x2c58fd,-L3_H/0x2,-_0x4331c1));else{for(let _0x32888e=0x0;_0x32888e<=0x20;_0x32888e++){const _0x5dff90=_0x348c46[_0x382ecd(0x4cb,'PkeK')](-_0x4331c1,_0x348c46[_0x382ecd(0x131,'ti]V')](_0x348c46[_0x382ecd(0x270,'T1AU')](_0x32888e,0x20),0x2*_0x4331c1)),_0x4bdc38=_0x348c46['GdpbP'](L3_H/0x2,_0x348c46[_0x382ecd(0x290,'N#QB')](L3_H,L3_R)*Math[_0x382ecd(0x1ee,'U5o$')](_0x348c46[_0x382ecd(0x326,'%lT!')](_0x2c58fd,_0x2c58fd)+_0x348c46[_0x382ecd(0x3a8,'Nz[t')](_0x5dff90,_0x5dff90)));_0x10be04[_0x382ecd(0x4a1,'zWD2')](new THREE[(_0x382ecd(0x150,'$cfk'))](_0x2c58fd,_0x4bdc38,_0x5dff90));}_0x10be04[_0x382ecd(0x49b,'CHzX')](new THREE[(_0x382ecd(0x124,'#%uT'))](_0x2c58fd,-L3_H/0x2,-_0x4331c1));}const _0x26fa95=new THREE[(_0x382ecd(0x27e,'%p3$'))](new THREE[(_0x382ecd(0x1f1,'t@rl'))]()[_0x382ecd(0x14a,'T1AU')](_0x10be04),new THREE[(_0x382ecd(0x235,']5Y0'))]({'color':0x10b981}));_0x26fa95[_0x382ecd(0x3ec,'CHzX')]=0x5,l3Three['dynamicGroup'][_0x382ecd(0x28d,'g&MC')](_0x26fa95);});}const _0x91f39f=_0x348c46[_0x22ecaa(0x491,'mCT*')](createCapGroup,_0x1b7532,_0x1da923,0xf59e0b,0xb45309,0.004);_0x91f39f[_0x22ecaa(0x104,'oaqe')]['copy'](_0x1254cc),_0x91f39f[_0x22ecaa(0x21b,'x6^K')]['copy'](_0x1d3155),l3Three[_0x22ecaa(0x2eb,'%lT!')][_0x22ecaa(0x53f,'U7Tp')](_0x91f39f);const _0x2ec212=createHoledBlade(_0xe383d5,_0x2c7e2f,_0x329d6e);_0x2ec212[_0x22ecaa(0x1e2,'$cfk')][_0x22ecaa(0x161,'Nz[t')](_0x1254cc),_0x2ec212[_0x22ecaa(0x2a6,'Nz[t')][_0x22ecaa(0x2c4,'ecY7')](_0x1d3155),l3Three[_0x22ecaa(0x215,'U5o$')]['add'](_0x2ec212);}function animate(){const _0x59a8a9=_0x1fda99,_0x5d4262={'zBcVf':function(_0x165e6e,_0x1031e1){return _0x165e6e(_0x1031e1);},'LoMnm':function(_0x269854,_0x71b4f6){return _0x269854===_0x71b4f6;},'mvDlV':function(_0x254dc9,_0x26382a){return _0x254dc9>_0x26382a;},'lmPzk':function(_0x8c09fc,_0x17417b){return _0x8c09fc-_0x17417b;},'Vpiqj':function(_0x2a5c0c,_0x248753){return _0x2a5c0c(_0x248753);},'ZhkLf':function(_0x5c511c){return _0x5c511c();},'zcnlz':function(_0x4ecf8b,_0x4678bd){return _0x4ecf8b-_0x4678bd;},'OeFWr':function(_0x4ae5c6,_0x559df9){return _0x4ae5c6*_0x559df9;},'ODwQm':function(_0x1ff9fd,_0x4e9743){return _0x1ff9fd*_0x4e9743;},'gJKHY':function(_0x40ccd4,_0x5dd187){return _0x40ccd4+_0x5dd187;},'PHbwS':function(_0x43d94e,_0xcb4364){return _0x43d94e*_0xcb4364;},'Ykqra':function(_0x3fb159,_0x2c2dd8){return _0x3fb159*_0x2c2dd8;},'cvCmZ':function(_0x36ef5e,_0x5a55b4,_0x3c78a9){return _0x36ef5e(_0x5a55b4,_0x3c78a9);}};_0x5d4262['zBcVf'](requestAnimationFrame,animate),l2Time+=0.035;if(_0x5d4262[_0x59a8a9(0x10c,'0]GZ')](state['layer'],0x0)&&l1Three){const _0x1ff7a8=state[_0x59a8a9(0x3c1,'QBb(')]?0x1:0x0;_0x5d4262[_0x59a8a9(0x15d,'^y1#')](Math[_0x59a8a9(0x148,'T1AU')](_0x5d4262[_0x59a8a9(0x15f,'f9h[')](l1OpenProg,_0x1ff7a8)),0.002)&&(l1OpenProg+=_0x5d4262[_0x59a8a9(0x1c1,'PkeK')](_0x1ff7a8,l1OpenProg)*0.15,_0x5d4262[_0x59a8a9(0x393,'T1AU')](applyLayer1Gap,l1OpenProg)),l1Three[_0x59a8a9(0xe5,'fn1M')][_0x59a8a9(0x3cf,'I%U2')](),_0x5d4262[_0x59a8a9(0x22d,')YOr')](updateLayer1Transparency),l1Three[_0x59a8a9(0x139,'%p3$')][_0x59a8a9(0x527,'T1AU')](l1Three['scene'],l1Three[_0x59a8a9(0x21d,'$cfk')]);}else{if(_0x5d4262[_0x59a8a9(0xfd,'w@ln')](state['layer'],0x1)&&l2Three){if(!state[_0x59a8a9(0x4e5,'%p3$')]){const _0x141631=l2AngleCur,_0x15c36d=_0x5d4262['zcnlz'](l2TargetAngle,l2AngleCur);l2AngleCur+=_0x15c36d*0.14;const _0x1b45c9=_0x5d4262['zcnlz'](l2AngleCur,_0x141631);l2SloshVel+=_0x5d4262['OeFWr'](-l2SloshCur,0.14)-_0x5d4262[_0x59a8a9(0x1ca,'ti]V')](_0x1b45c9,1.15),l2SloshVel*=0.85,l2SloshCur=Math[_0x59a8a9(0x1a5,'x6^K')](-0.16,Math[_0x59a8a9(0x25a,'CHzX')](0.16,_0x5d4262[_0x59a8a9(0x245,'v[EJ')](l2SloshCur,l2SloshVel)));const _0x146763=_0x5d4262[_0x59a8a9(0x41d,'MWBO')](Math['sin'](_0x5d4262['Ykqra'](l2Time,1.6)),0.007);_0x5d4262[_0x59a8a9(0x33b,'TER5')](rebuildLayer2Surface,l2AngleCur,_0x5d4262['gJKHY'](l2SloshCur,_0x146763));}l2Three[_0x59a8a9(0x4fd,'Nkyt')]['update'](),l2Three[_0x59a8a9(0x3b9,'oqNF')][_0x59a8a9(0x3f1,'Nkyt')][_0x59a8a9(0x158,'x6^K')](l2Three['leftBase']['scene'],l2Three[_0x59a8a9(0x108,'o@!)')][_0x59a8a9(0x10a,'zP8n')]),l2Three[_0x59a8a9(0x3af,'PkeK')]['renderer']['render'](l2Three[_0x59a8a9(0x3c4,'T1AU')][_0x59a8a9(0x279,'U5o$')],l2Three[_0x59a8a9(0x3e5,'8uw[')][_0x59a8a9(0x1db,'x6^K')]);}else _0x5d4262[_0x59a8a9(0x10c,'0]GZ')](state['layer'],0x2)&&l3Three&&(l3Three[_0x59a8a9(0x1b2,'0]GZ')][_0x59a8a9(0x498,'PkeK')](),l3Three[_0x59a8a9(0x33a,'ecY7')]['render'](l3Three[_0x59a8a9(0x216,'%p3$')],l3Three['camera']));}}function setLayer(_0x320e6a){const _0x567e01=_0x1fda99,_0x269848={'vhSRH':function(_0x1098d5,_0x3e1221){return _0x1098d5+_0x3e1221;},'HPhFl':function(_0x4d4819){return _0x4d4819();}};state['layer']=_0x269848[_0x567e01(0x47c,'dXO[')](_0x320e6a,0x3)%0x3,_0x269848[_0x567e01(0x35e,'%lT!')](saveState),renderAll();}document[_0x1fda99(0x257,'dXO[')]('#layerTabs\x20.tab-btn')[_0x1fda99(0x3e8,'VJtk')](_0x4de034=>{const _0x5aa00f=_0x1fda99,_0x2c633c={'rQyiH':'click'};_0x4de034['addEventListener'](_0x2c633c[_0x5aa00f(0x515,'3UAm')],()=>setLayer(Number(_0x4de034[_0x5aa00f(0x289,'zWD2')][_0x5aa00f(0x16c,'mCT*')])));}),document[_0x1fda99(0x438,'fn1M')]('globalReset')['addEventListener']('click',()=>{const _0x5ba05e=_0x1fda99,_0x2b8145={'MYVmj':function(_0x26ae75,_0x40c384){return _0x26ae75(_0x40c384);},'zDtJe':function(_0x45eb74){return _0x45eb74();},'wJhIt':function(_0x24e57e,_0x37005c){return _0x24e57e(_0x37005c);},'uPKEP':function(_0x5ce95c,_0x434ee0,_0x143850){return _0x5ce95c(_0x434ee0,_0x143850);},'NXFWC':function(_0x596f53){return _0x596f53();}};state=_0x2b8145[_0x5ba05e(0x329,'ti]V')](structuredClone,DEFAULT_STATE),_0x2b8145[_0x5ba05e(0x4c2,'f9h[')](saveState);l1Three&&(_0x2b8145['wJhIt'](buildLayer1Geometry,0x0),l1Three[_0x5ba05e(0x40a,'&6vs')][_0x5ba05e(0x1c0,'ecY7')]());if(l2Three){const _0x37fb26='5|1|3|0|2|4'[_0x5ba05e(0x3cc,'fn1M')]('|');let _0x4f289f=0x0;while(!![]){switch(_0x37fb26[_0x4f289f++]){case'0':l2SloshVel=0x0;continue;case'1':l2AngleCur=0x0;continue;case'2':_0x2b8145[_0x5ba05e(0x508,'U7Tp')](rebuildLayer2Surface,0x0,0x0);continue;case'3':l2SloshCur=0x0;continue;case'4':l2Three[_0x5ba05e(0x2ec,'MWBO')][_0x5ba05e(0x28a,'ti]V')]();continue;case'5':l2TargetAngle=0x0;continue;}break;}}l3Three&&(_0x2b8145['wJhIt'](rebuildLayer3Solid,0x0),updateLayer3Slice3D(),l3Three['orbit'][_0x5ba05e(0x190,'U7Tp')]()),_0x2b8145[_0x5ba05e(0xe6,'w@ln')](renderAll);});const L1_CORRECT=[_0x1fda99(0x327,'CHzX'),_0x1fda99(0x1ac,'TER5'),_0x1fda99(0x4a0,'Nkyt')];function renderLayer1(){const _0x5f12a0=_0x1fda99,_0x56f03a={'vxiHP':function(_0x2f9a5d,_0xe0212b){return _0x2f9a5d(_0xe0212b);},'miLcq':_0x5f12a0(0x105,'o@!)'),'YrdYY':function(_0x315b67,_0x28a804){return _0x315b67===_0x28a804;},'RiHwg':'correct','TlfTL':'wrong','xFBHw':_0x5f12a0(0x412,'%#LR'),'GJGpd':_0x5f12a0(0x469,'ecY7')};document[_0x5f12a0(0x25e,'f9h[')](_0x5f12a0(0x52f,'T1AU'))['forEach'](_0x34e5f9=>{const _0x8b330b=_0x5f12a0,_0x32342d=_0x56f03a[_0x8b330b(0x434,'oaqe')](Number,_0x34e5f9['dataset']['cut']);_0x34e5f9[_0x8b330b(0x130,'oaqe')][_0x8b330b(0x505,'e!hA')](_0x56f03a['miLcq'],_0x32342d===state[_0x8b330b(0x453,'o@!)')]),_0x34e5f9[_0x8b330b(0x451,'0]GZ')][_0x8b330b(0x42d,'t@rl')](_0x8b330b(0x411,'x6^K'),_0x56f03a['YrdYY'](state[_0x8b330b(0x324,'VOHV')][_0x32342d],L1_CORRECT[_0x32342d]));}),document[_0x5f12a0(0x1f4,'O3Kn')](_0x56f03a['xFBHw'])['textContent']=state[_0x5f12a0(0x16d,'x6^K')]?'合拢':'切开';const _0x346c21=state[_0x5f12a0(0x1b8,'bp*(')][state['l1Cut']];document[_0x5f12a0(0x427,'I%U2')](_0x56f03a[_0x5f12a0(0x3dd,'I%U2')])['forEach'](_0x5d87ef=>{const _0x12b568=_0x5f12a0,_0x153233=_0x5d87ef['dataset']['shape'];_0x5d87ef['classList'][_0x12b568(0x365,'$cfk')](_0x56f03a[_0x12b568(0x366,'%p3$')],_0x56f03a[_0x12b568(0x3b5,']5Y0')]);if(_0x346c21===_0x153233)_0x5d87ef[_0x12b568(0x2e9,'VJtk')][_0x12b568(0x28d,'g&MC')](_0x56f03a[_0x12b568(0x369,'%p3$')](_0x153233,L1_CORRECT[state[_0x12b568(0x453,'o@!)')]])?'correct':_0x56f03a[_0x12b568(0x4d1,'zP8n')]);});}document[_0x1fda99(0x1be,'&6vs')](_0x1fda99(0x3de,'o@!)'))[_0x1fda99(0x30c,'o@!)')](_0x1cea4a=>{const _0x3bcdb5=_0x1fda99,_0x726b73={'iRVGj':_0x3bcdb5(0x1e6,'bp*('),'ZDTyo':function(_0x81c66c){return _0x81c66c();},'vzMTy':function(_0x1137c5,_0x15cdc9){return _0x1137c5(_0x15cdc9);},'PcyCF':function(_0x3d7154,_0x1b4034){return _0x3d7154(_0x1b4034);},'QtNwb':_0x3bcdb5(0x2e4,'#%uT')};_0x1cea4a[_0x3bcdb5(0x4c6,'%p3$')](_0x726b73['QtNwb'],()=>{const _0x2d9b16=_0x3bcdb5,_0x4aef68=_0x726b73['iRVGj'][_0x2d9b16(0x2a9,'mCT*')]('|');let _0xb7b3dc=0x0;while(!![]){switch(_0x4aef68[_0xb7b3dc++]){case'0':if(l1Three)l1Three[_0x2d9b16(0x214,'8uw[')][_0x2d9b16(0x285,'%p3$')]();continue;case'1':saveState();continue;case'2':_0x726b73[_0x2d9b16(0x321,'o@!)')](renderLayer1);continue;case'3':state[_0x2d9b16(0x23e,'Nkyt')]=_0x726b73['vzMTy'](Number,_0x1cea4a[_0x2d9b16(0x259,'t@rl')][_0x2d9b16(0x28e,'$cfk')]);continue;case'4':state['l1Opened']=![];continue;case'5':_0x726b73[_0x2d9b16(0x19d,'x6^K')](buildLayer1Geometry,state[_0x2d9b16(0x2df,'%lT!')]);continue;}break;}});}),document[_0x1fda99(0x323,'dF8n')]('l1ToggleCut')[_0x1fda99(0x348,'O3Kn')](_0x1fda99(0x475,'fn1M'),()=>{const _0x45b219=_0x1fda99,_0x23a263={'gbfxb':function(_0x56bd25){return _0x56bd25();}};state['l1Opened']=!state[_0x45b219(0x4d4,'MWBO')];if(!state[_0x45b219(0x4ec,']5Y0')]&&l1Three)l1Three[_0x45b219(0xf8,'Nkyt')]=![];_0x23a263[_0x45b219(0x16b,'QBb(')](saveState),renderLayer1();}),document['getElementById']('l1FaceBtn')[_0x1fda99(0x3bd,'8uw[')](_0x1fda99(0x3f9,'[QCH'),()=>{const _0x30fdb1=_0x1fda99,_0x4fa8f7={'LhrSq':_0x30fdb1(0x380,'#%uT'),'IQDnU':function(_0x4a1abe){return _0x4a1abe();},'fDltZ':function(_0x1c152c,_0x555350){return _0x1c152c===_0x555350;}},_0x1b45c0=_0x4fa8f7[_0x30fdb1(0x16a,'O3Kn')]['split']('|');let _0x3de094=0x0;while(!![]){switch(_0x1b45c0[_0x3de094++]){case'0':_0x4fa8f7[_0x30fdb1(0x15c,'cyeW')](renderLayer1);continue;case'1':state['l1Opened']=!![];continue;case'2':if(state[_0x30fdb1(0xfa,'t%i]')]===0x0)l1Three['orbit'][_0x30fdb1(0x379,'$cfk')](0x0,1.42,5.1);else{if(_0x4fa8f7[_0x30fdb1(0xeb,'%p3$')](state[_0x30fdb1(0x546,'QBb(')],0x1))l1Three[_0x30fdb1(0x10b,'ecY7')][_0x30fdb1(0x1df,'O3Kn')](Math['PI']/0x2,0x0,5.1);else l1Three['orbit'][_0x30fdb1(0x3c6,'dF8n')](-Math['PI']/0x2,1.082,5.2);}continue;case'3':_0x4fa8f7[_0x30fdb1(0x3c5,'t@rl')](saveState);continue;case'4':if(!l1Three)return;continue;case'5':l1Three[_0x30fdb1(0x3a5,')YOr')]=!![];continue;}break;}}),document[_0x1fda99(0x25c,'VJtk')](_0x1fda99(0x3f8,'I%U2'))['addEventListener']('click',()=>{const _0x27a4ba=_0x1fda99;l1Three&&(l1Three[_0x27a4ba(0x2b0,'zWD2')]=![],l1Three['orbit'][_0x27a4ba(0x13d,'zP8n')]());}),document['querySelectorAll'](_0x1fda99(0x368,'QBb('))[_0x1fda99(0xf9,'QBb(')](_0x571a6c=>{const _0x15ad21=_0x1fda99,_0x5325ae={'PUJXr':function(_0x35855c,_0x3c5e59){return _0x35855c===_0x3c5e59;},'MXeLS':function(_0x45aff8){return _0x45aff8();},'kZIQu':function(_0x465de5){return _0x465de5();},'kXoID':function(_0x1584dc){return _0x1584dc();},'cFPod':'click','unXfe':'dblclick'};_0x571a6c['addEventListener'](_0x5325ae[_0x15ad21(0x3bf,'U7Tp')],()=>{const _0x26ba48=_0x15ad21,_0x1e174e=_0x571a6c[_0x26ba48(0x497,'%lT!')][_0x26ba48(0x362,'dF8n')];state['l1Answers'][state[_0x26ba48(0x385,'^y1#')]]=_0x5325ae[_0x26ba48(0x39b,'VJtk')](state[_0x26ba48(0x486,'dXO[')][state[_0x26ba48(0x407,'oaqe')]],_0x1e174e)?null:_0x1e174e,_0x5325ae[_0x26ba48(0x32e,'cyeW')](saveState),_0x5325ae[_0x26ba48(0x42e,'&6vs')](renderLayer1);}),_0x571a6c[_0x15ad21(0x2f8,'g&MC')](_0x5325ae['unXfe'],_0x1fb534=>{const _0x1916aa=_0x15ad21;_0x1fb534[_0x1916aa(0x29a,'QBb(')](),state['l1Answers'][state[_0x1916aa(0xfa,'t%i]')]]=null,saveState(),_0x5325ae[_0x1916aa(0x43e,'VOHV')](renderLayer1);});});function renderLayer2(){const _0x10d876=_0x1fda99,_0x4e3914={'RAiqn':function(_0xd77b75,_0xf58280){return _0xd77b75===_0xf58280;},'wmUyK':'解除定格','nIaHW':_0x10d876(0x256,'Nz[t'),'WJwKu':_0x10d876(0x1fb,'VJtk'),'YkqaZ':function(_0x1467e2,_0x47b295){return _0x1467e2(_0x47b295);}};[0x0,0x1,0x2][_0x10d876(0xf9,'QBb(')](_0x1c9b61=>{const _0x18bc20=_0x10d876;document['getElementById'](_0x18bc20(0x3a6,'8uw[')+_0x1c9b61)['classList'][_0x18bc20(0x466,'g&MC')](_0x18bc20(0x17d,'#%uT'),_0x4e3914[_0x18bc20(0x363,'T1AU')](state[_0x18bc20(0x1ce,'ecY7')],_0x1c9b61));});const _0x3a7a48=document[_0x10d876(0xe3,'Nkyt')](_0x10d876(0x24e,'zP8n')),_0x349f80=document['getElementById'](_0x10d876(0x37a,'oaqe'));_0x3a7a48[_0x10d876(0x166,'T1AU')]=state[_0x10d876(0x3eb,'f9h[')]?_0x4e3914[_0x10d876(0x528,'0]GZ')]:'定格',_0x3a7a48['classList'][_0x10d876(0x23c,'mCT*')](_0x10d876(0x2c2,'e!hA'),state[_0x10d876(0x1d4,'Cvv1')]),_0x3a7a48[_0x10d876(0x26d,'ti]V')]['toggle']('emphasis',!state[_0x10d876(0x204,'t@rl')]),_0x349f80[_0x10d876(0x478,'o@!)')]=state[_0x10d876(0x4bb,'MWBO')]?_0x10d876(0x53a,'&6vs'):_0x10d876(0x4d9,'fn1M'),_0x349f80[_0x10d876(0x450,'Nkyt')][_0x10d876(0x30f,'Nz[t')](_0x4e3914[_0x10d876(0x4f6,'#%uT')],state[_0x10d876(0x4b7,'U7Tp')]),document[_0x10d876(0x1e4,'%p3$')](_0x4e3914[_0x10d876(0x1fc,'w@ln')])['textContent']=_0x4e3914[_0x10d876(0x421,'mCT*')](getShapeLabelByAngle,l2TargetAngle);}[0x0,0x1,0x2][_0x1fda99(0x3dc,'CHzX')](_0x58ba06=>{const _0x2cc181=_0x1fda99,_0x14d210={'Jameu':function(_0xd3bafb){return _0xd3bafb();},'KbcWv':function(_0x1bf79a){return _0x1bf79a();}};document[_0x2cc181(0x504,'cyeW')](_0x2cc181(0x1ce,'ecY7')+_0x58ba06)[_0x2cc181(0x490,'oqNF')](_0x2cc181(0x1a7,'oaqe'),()=>{const _0x74c100=_0x2cc181,_0x391405=_0x74c100(0x4ab,'t@rl')[_0x74c100(0x198,'oqNF')]('|');let _0x511430=0x0;while(!![]){switch(_0x391405[_0x511430++]){case'0':if(l2Three)l2Three[_0x74c100(0x1e9,'PkeK')][_0x74c100(0x34c,'t%i]')]();continue;case'1':state[_0x74c100(0x47a,'oaqe')]=![];continue;case'2':l2TargetAngle=CUP_POSES[_0x58ba06]['angle'];continue;case'3':_0x14d210[_0x74c100(0x238,'cyeW')](saveState);continue;case'4':state['l2Pose']=_0x58ba06;continue;case'5':_0x14d210[_0x74c100(0x46b,'f9h[')](renderLayer2);continue;}break;}});}),document[_0x1fda99(0x2f9,'QBb(')](_0x1fda99(0x402,'3UAm'))['addEventListener']('click',()=>{const _0x4f7a0e=_0x1fda99,_0x1148e={'yFFeI':function(_0x2491b2,_0x5e32f3,_0x16f6ba){return _0x2491b2(_0x5e32f3,_0x16f6ba);}};state[_0x4f7a0e(0x415,'N#QB')]=!state[_0x4f7a0e(0x47a,'oaqe')];if(state[_0x4f7a0e(0x4b7,'U7Tp')]&&l2Three)l2SloshCur=0x0,l2SloshVel=0x0,_0x1148e[_0x4f7a0e(0x26b,'cyeW')](rebuildLayer2Surface,l2AngleCur,0x0);else!state['l2Frozen']&&l2Three&&l2Three['orbit'][_0x4f7a0e(0x30b,'T1AU')]();saveState(),renderLayer2();}),document[_0x1fda99(0x1cb,'dXO[')](_0x1fda99(0x4ba,'#%uT'))[_0x1fda99(0x18a,'MWBO')](_0x1fda99(0x3a9,'%lT!'),()=>{const _0x186340=_0x1fda99,_0x178a82={'Hpqyc':function(_0x24f268,_0x2b5062,_0x1b71bc){return _0x24f268(_0x2b5062,_0x1b71bc);},'iDILm':function(_0x413fcf){return _0x413fcf();}};if(!l2Three)return;state[_0x186340(0x133,'&6vs')]=!![],l2SloshCur=0x0,l2SloshVel=0x0,_0x178a82[_0x186340(0x378,'zWD2')](rebuildLayer2Surface,l2AngleCur,0x0),l2Three[_0x186340(0x1d2,'T1AU')]['setTarget'](0x0,1.4,4.9),_0x178a82[_0x186340(0x38a,'#%uT')](saveState),renderLayer2();}),document[_0x1fda99(0x137,')YOr')](_0x1fda99(0x372,'$cfk'))[_0x1fda99(0x3bd,'8uw[')](_0x1fda99(0x11f,'^y1#'),()=>{const _0x29409c=_0x1fda99;if(l2Three)l2Three['orbit'][_0x29409c(0x132,'f9h[')]();});const L3_IS_SAME=[!![],![],![],![]],PRESET_POS=[0.22,0.5,0.78];function renderLayer3(){const _0x4740ce=_0x1fda99,_0xc5d673={'MPDNH':_0x4740ce(0x48e,'%#LR'),'wFAmF':function(_0xd899c2,_0x369c79){return _0xd899c2(_0x369c79);},'Diiqq':function(_0x226475,_0x32bb7c){return _0x226475<_0x32bb7c;},'SHFWW':function(_0x59a89b,_0x554642){return _0x59a89b*_0x554642;},'IPmEG':function(_0x20f2fa,_0x32069a){return _0x20f2fa-_0x32069a;},'RlzfP':function(_0xa4cd32,_0x3566c0){return _0xa4cd32*_0x3566c0;},'rIuRY':function(_0x4a9cf0,_0xab95dd){return _0x4a9cf0-_0xab95dd;},'nqKCu':function(_0xd6bf05,_0x42c5f9){return _0xd6bf05-_0x42c5f9;},'Gimpo':function(_0x4cc1d9,_0x4d6fe2){return _0x4cc1d9/_0x4d6fe2;},'GqFGG':function(_0x38a85e,_0x5624b4){return _0x38a85e*_0x5624b4;},'FRRbX':function(_0x923a27,_0x3b71dd){return _0x923a27<=_0x3b71dd;},'KMhUf':function(_0x385b22,_0x22841a){return _0x385b22+_0x22841a;},'LQnnV':function(_0x58a795,_0x4b17e1){return _0x58a795*_0x4b17e1;},'pPEBU':function(_0x256f22,_0x1f0a7a){return _0x256f22*_0x1f0a7a;},'KowBZ':function(_0x4da2b4,_0x3660d2){return _0x4da2b4*_0x3660d2;},'rvTTb':function(_0x5f5802,_0x26ce45){return _0x5f5802*_0x26ce45;},'adPrk':_0x4740ce(0x349,'o@!)'),'itmZn':function(_0x386e82,_0x513575){return _0x386e82===_0x513575;},'jZrKH':_0x4740ce(0x3c2,'e!hA'),'jFdke':_0x4740ce(0x3f7,'Cvv1'),'NrlDp':'horizontal-track','kmxPg':_0x4740ce(0x286,'ecY7'),'wytVT':function(_0x9e759,_0x294807){return _0x9e759+_0x294807;},'LuOBw':function(_0x32e35f,_0x132b1b){return _0x32e35f/_0x132b1b;},'HzTlR':'50%','BjyzC':function(_0x386610,_0x246794){return _0x386610>_0x246794;},'hKhOQ':_0x4740ce(0x2de,'QBb('),'nfmcr':function(_0x34b754,_0x716b32){return _0x34b754===_0x716b32;},'rsTAg':function(_0x310ba4,_0x16c202){return _0x310ba4===_0x16c202;},'iOMVH':function(_0x2bb680,_0x180127){return _0x2bb680*_0x180127;},'QvrLN':function(_0x3f6836,_0x58b53b){return _0x3f6836-_0x58b53b;},'PVxSV':_0x4740ce(0x544,'8uw['),'yqdQZ':_0x4740ce(0x2be,'T1AU'),'hAXtk':'correct','PeDZx':function(_0xdb0bdc){return _0xdb0bdc();}},_0x167e7f=state[_0x4740ce(0x3e2,'fn1M')],_0x460b5f=Math[_0x4740ce(0x13a,'$cfk')](0.12,Math['min'](0.88,state[_0x4740ce(0xe8,'N#QB')])),_0x4a1279=_0xc5d673[_0x4740ce(0x46a,'&6vs')](_0x167e7f,0x0)||_0xc5d673['itmZn'](_0x167e7f,0x1),_0x423cc1=document[_0x4740ce(0x2f9,'QBb(')](_0xc5d673[_0x4740ce(0xfe,'e!hA')]);_0x423cc1[_0x4740ce(0x307,'zWD2')][_0x4740ce(0x14e,'U5o$')](_0xc5d673[_0x4740ce(0x464,'0]GZ')],_0x4a1279),_0x423cc1[_0x4740ce(0x2a7,'t@rl')][_0x4740ce(0x314,'f9h[')](_0xc5d673[_0x4740ce(0x249,'t@rl')],!_0x4a1279);const _0x3e41f2=document[_0x4740ce(0x409,'[QCH')](_0xc5d673['kmxPg']),_0xfb3421=_0xc5d673[_0x4740ce(0x465,'ti]V')](_0xc5d673['LuOBw'](_0xc5d673['IPmEG'](_0x460b5f,0.12),0.76)*0x50,0xa);_0x4a1279?(_0x3e41f2[_0x4740ce(0x384,'Nkyt')]['left']=_0xc5d673['HzTlR'],_0x3e41f2[_0x4740ce(0x170,'t%i]')][_0x4740ce(0xff,'VOHV')]=_0xfb3421+'%'):(_0x3e41f2[_0x4740ce(0x44c,'mCT*')][_0x4740ce(0x147,'VJtk')]=_0xc5d673[_0x4740ce(0x296,'8uw[')],_0x3e41f2['style'][_0x4740ce(0x24d,'#%uT')]=_0xfb3421+'%');document['querySelectorAll'](_0x4740ce(0x13f,'VJtk'))[_0x4740ce(0x538,'8uw[')](_0x266a39=>{const _0x1fc32e=_0x4740ce;_0x266a39[_0x1fc32e(0x1fa,'TER5')][_0x1fc32e(0x264,'fn1M')](_0xc5d673['MPDNH'],_0xc5d673['wFAmF'](Number,_0x266a39[_0x1fc32e(0xf0,'fn1M')][_0x1fc32e(0x367,'v[EJ')])===_0x167e7f);}),[0x0,0x1,0x2][_0x4740ce(0x437,'&6vs')](_0x11b51a=>{const _0x2026a6=_0x4740ce;document[_0x2026a6(0x3aa,'e!hA')](_0x2026a6(0x510,'t%i]')+_0x11b51a)[_0x2026a6(0x31b,'cyeW')][_0x2026a6(0x330,'w@ln')](_0x2026a6(0x138,'t%i]'),_0xc5d673['Diiqq'](Math[_0x2026a6(0x1f3,'ti]V')](_0x460b5f-PRESET_POS[_0x11b51a]),0.06));});const _0xc8d1fd=state[_0x4740ce(0x344,'g&MC')][_0x167e7f]||[];document[_0x4740ce(0x11c,'N#QB')](_0x4740ce(0x49c,'8uw['))['classList']['toggle'](_0xc5d673[_0x4740ce(0x2c0,'PkeK')],_0xc5d673[_0x4740ce(0x419,'Cvv1')](_0xc8d1fd[_0x4740ce(0x1ab,'t%i]')],0x0));const _0x2031f6=document[_0x4740ce(0x3ab,'ti]V')](_0xc5d673[_0x4740ce(0x1cd,'8uw[')]);let _0x3fd2e9='';if(_0xc5d673[_0x4740ce(0x18f,'dF8n')](_0x167e7f,0x0))_0x3fd2e9=_0x4740ce(0x30d,'t%i]')+_0xc8d1fd[_0x4740ce(0x197,'o@!)')](()=>'<circle\x20cx=\x22140\x22\x20cy=\x22110\x22\x20r=\x2276\x22\x20fill=\x22none\x22\x20stroke=\x22#10B981\x22\x20stroke-width=\x221.4\x22\x20stroke-dasharray=\x226\x204\x22/>')['join']('')+_0x4740ce(0x177,'Cvv1');else{if(_0xc5d673[_0x4740ce(0x2a1,'zWD2')](_0x167e7f,0x1)){const _0x483518=_0xc5d673['wytVT'](0x10,_0xc5d673[_0x4740ce(0x293,'bp*(')](_0x460b5f,0x44));_0x3fd2e9='\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20<svg\x20viewBox=\x220\x200\x20280\x20220\x22>\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20'+_0xc8d1fd['map'](_0x1eb789=>'<circle\x20cx=\x22140\x22\x20cy=\x22110\x22\x20r=\x22'+(0x10+_0x1eb789*0x44)+_0x4740ce(0x309,')YOr'))[_0x4740ce(0x4ed,'o@!)')]('')+_0x4740ce(0x3e4,'zP8n')+_0x483518+_0x4740ce(0xf5,'ti]V');}else{if(_0xc5d673['nfmcr'](_0x167e7f,0x2)){const _0x1a2cc0=_0xc5d673['RlzfP'](_0x460b5f-0.5,1.72),_0x87f42d=Math['max'](0x14,Math[_0x4740ce(0x280,'e!hA')](Math[_0x4740ce(0x3fd,'TER5')](0.02,_0xc5d673[_0x4740ce(0x4ff,'3UAm')](0x1,_0xc5d673['GqFGG'](_0x1a2cc0,_0x1a2cc0))))*0x98);_0x3fd2e9='\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20<svg\x20viewBox=\x220\x200\x20280\x20220\x22>\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20'+_0xc8d1fd[_0x4740ce(0x4a2,'MWBO')](_0x51781f=>{const _0x15ba6d=_0x4740ce,_0x473c0d=_0xc5d673[_0x15ba6d(0x530,'t@rl')](_0xc5d673[_0x15ba6d(0x240,'x6^K')](_0x51781f,0.5),1.72),_0x5832a6=Math['max'](0x14,_0xc5d673[_0x15ba6d(0x43b,'^y1#')](Math['sqrt'](Math[_0x15ba6d(0x3ba,'CHzX')](0.02,_0xc5d673[_0x15ba6d(0x45d,'[QCH')](0x1,_0xc5d673['SHFWW'](_0x473c0d,_0x473c0d)))),0x98));return'<rect\x20x=\x22'+_0xc5d673['nqKCu'](0x8c,_0xc5d673[_0x15ba6d(0x29f,'^y1#')](_0x5832a6,0x2))+_0x15ba6d(0xe4,'QBb(')+_0x5832a6+_0x15ba6d(0x2bf,'&6vs');})[_0x4740ce(0x396,'MWBO')]('')+_0x4740ce(0x1a9,'U7Tp')+_0xc5d673[_0x4740ce(0x1a0,'#%uT')](0x8c,_0xc5d673[_0x4740ce(0x4b1,']5Y0')](_0x87f42d,0x2))+'\x22\x20y=\x2228\x22\x20width=\x22'+_0x87f42d+_0x4740ce(0x33e,'Nkyt');}else{const _0x38fd8f=_0x1d54d6=>{const _0x2bceec=_0x4740ce,_0x1865ff=_0xc5d673['nqKCu'](_0x1d54d6,0.5)*1.72,_0x3aa3fc=Math[_0x2bceec(0x4e3,'bp*(')](Math['max'](0.02,0x1-_0xc5d673[_0x2bceec(0x144,'U7Tp')](_0x1865ff,_0x1865ff))),_0x34e5aa=[],_0x109914=0xc0,_0x5f13fe=0xa4,_0x11ec1=0x52;for(let _0x45ec80=0x0;_0xc5d673[_0x2bceec(0x1b5,'PkeK')](_0x45ec80,0x24);_0x45ec80++){const _0x3862ff=_0xc5d673[_0x2bceec(0x3b2,'$cfk')](-_0x3aa3fc,_0xc5d673[_0x2bceec(0x2b2,'oqNF')](_0xc5d673[_0x2bceec(0x474,'ecY7')](_0x45ec80,0x24),_0xc5d673[_0x2bceec(0x231,'&6vs')](0x2,_0x3aa3fc))),_0xdce703=_0xc5d673[_0x2bceec(0x4c5,'ti]V')](0x1,Math[_0x2bceec(0x500,'U7Tp')](_0xc5d673['KMhUf'](_0xc5d673['GqFGG'](_0x1865ff,_0x1865ff),_0xc5d673[_0x2bceec(0x4c8,')YOr')](_0x3862ff,_0x3862ff))));_0x34e5aa[_0x2bceec(0x1a1,'cyeW')](_0xc5d673[_0x2bceec(0x42c,'bp*(')](0x8c,_0xc5d673['KowBZ'](_0x3862ff,_0x11ec1))['toFixed'](0x1)+','+_0xc5d673[_0x2bceec(0x2c5,'Nz[t')](_0x109914,_0xc5d673['rvTTb'](_0xdce703,_0x5f13fe))['toFixed'](0x1));}return'M\x20'+_0xc5d673['IPmEG'](0x8c,_0x3aa3fc*_0x11ec1)['toFixed'](0x1)+','+_0x109914+_0x2bceec(0x121,'%p3$')+_0x34e5aa[_0x2bceec(0x267,'0]GZ')](_0xc5d673[_0x2bceec(0x3c8,'zP8n')])+_0x2bceec(0x40b,'I%U2')+(0x8c+_0x3aa3fc*_0x11ec1)['toFixed'](0x1)+','+_0x109914+'\x20Z';};_0x3fd2e9='\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20<svg\x20viewBox=\x220\x200\x20280\x20220\x22>\x0a\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20'+_0xc8d1fd[_0x4740ce(0x19c,'bp*(')](_0x4c1fc9=>_0x4740ce(0x1bc,'f9h[')+_0x38fd8f(_0x4c1fc9)+_0x4740ce(0x399,'[QCH'))['join']('')+_0x4740ce(0x2b8,'v[EJ')+_0x38fd8f(_0x460b5f)+_0x4740ce(0x242,')YOr');}}}_0x2031f6[_0x4740ce(0x374,'0]GZ')]=_0x3fd2e9;const _0x57f70b=document['getElementById'](_0xc5d673[_0x4740ce(0x186,'CHzX')]),_0x49b200=document[_0x4740ce(0xe3,'Nkyt')]('l3DiffBtn'),_0x1fcd65=state[_0x4740ce(0x237,'O3Kn')][_0x167e7f];_0x57f70b[_0x4740ce(0x165,'zP8n')][_0x4740ce(0x2ea,'oqNF')](_0x4740ce(0x45f,'t@rl'),_0xc5d673[_0x4740ce(0x516,'f9h[')]),_0x49b200[_0x4740ce(0x4b0,'I%U2')]['remove'](_0x4740ce(0x3d1,'N#QB'),'wrong');if(_0xc5d673[_0x4740ce(0x43f,'VJtk')](_0x1fcd65,!![]))_0x57f70b[_0x4740ce(0x3e3,'mCT*')][_0x4740ce(0x1d0,'dF8n')](L3_IS_SAME[_0x167e7f]?_0xc5d673['hAXtk']:_0xc5d673[_0x4740ce(0x335,'PkeK')]);if(_0xc5d673[_0x4740ce(0xee,'g&MC')](_0x1fcd65,![]))_0x49b200[_0x4740ce(0x140,'T1AU')][_0x4740ce(0x306,'t%i]')](!L3_IS_SAME[_0x167e7f]?_0xc5d673['hAXtk']:_0xc5d673['yqdQZ']);_0xc5d673[_0x4740ce(0x442,'%p3$')](updateLayer3Slice3D);if(l3Three)l3Three[_0x4740ce(0x2d5,'VOHV')]();}document[_0x1fda99(0x3d9,'O3Kn')](_0x1fda99(0x470,'f9h['))[_0x1fda99(0x4b4,']5Y0')](_0x39ff3c=>{const _0x3ae8af={'xGoxN':function(_0xa45227){return _0xa45227();},'zCrmE':function(_0x41c02b){return _0x41c02b();}};_0x39ff3c['addEventListener']('click',()=>{const _0x33db21=_0x298f;state['l3Mode']=Number(_0x39ff3c[_0x33db21(0x42f,'oqNF')]['mode']),state[_0x33db21(0x418,']5Y0')]=0.5,_0x3ae8af['xGoxN'](saveState),_0x3ae8af['zCrmE'](renderLayer3);});}),document[_0x1fda99(0x4dd,'v[EJ')](_0x1fda99(0x4de,']5Y0'))[_0x1fda99(0x4bc,')YOr')](_0x1fda99(0x2ff,'0]GZ'),()=>{const _0x15f153=_0x1fda99;if(l3Three)l3Three[_0x15f153(0x1d2,'T1AU')]['reset']();}),[0x0,0x1,0x2][_0x1fda99(0x277,'%p3$')](_0x50fcb1=>{const _0x122e3a=_0x1fda99,_0x700576={'jbqZY':function(_0x162e4e){return _0x162e4e();}};document[_0x122e3a(0x1f4,'O3Kn')]('l3Pos'+_0x50fcb1)[_0x122e3a(0x288,'&6vs')](_0x122e3a(0x26c,'x6^K'),()=>{const _0x3cf60d=_0x122e3a;state['l3Pos']=PRESET_POS[_0x50fcb1],_0x700576['jbqZY'](saveState),_0x700576[_0x3cf60d(0x22c,'t@rl')](renderLayer3);});});const stampBtn=document[_0x1fda99(0x1f2,'f9h[')](_0x1fda99(0x4ae,'O3Kn'));stampBtn['addEventListener'](_0x1fda99(0x11f,'^y1#'),()=>{const _0xf918b8=_0x1fda99,_0x30c0cd={'lXluA':function(_0x1b3007,_0xda85fe){return _0x1b3007>=_0xda85fe;},'jBBBa':function(_0x5864bf,_0x469479){return _0x5864bf>=_0x469479;},'Pxlkg':function(_0x49c908,_0x15da51){return _0x49c908(_0x15da51);},'QksgD':function(_0x4f2dcd){return _0x4f2dcd();}},_0x239602=state[_0xf918b8(0x46d,'zWD2')][state[_0xf918b8(0x219,'MWBO')]],_0x52ac90=_0x239602[_0xf918b8(0x2d8,']5Y0')](_0x724430=>Math[_0xf918b8(0x18c,'bp*(')](_0x724430-state['l3Pos'])<0.04);if(_0x30c0cd[_0xf918b8(0x3e6,'f9h[')](_0x52ac90,0x0))_0x239602[_0xf918b8(0xef,'PkeK')](_0x52ac90,0x1);else{if(_0x30c0cd['jBBBa'](_0x239602['length'],0x3))_0x239602[_0xf918b8(0x449,'N#QB')]();_0x239602[_0xf918b8(0x408,'I%U2')](_0x30c0cd[_0xf918b8(0x11a,'e!hA')](Number,state[_0xf918b8(0x4df,'zWD2')][_0xf918b8(0x38b,'t@rl')](0x2)));}_0x30c0cd['QksgD'](saveState),_0x30c0cd[_0xf918b8(0x22e,'%lT!')](renderLayer3);}),stampBtn[_0x1fda99(0x439,'w@ln')](_0x1fda99(0x2bd,'w@ln'),_0x1e314e=>{const _0x14d89f=_0x1fda99,_0x4bc164={'DGFId':function(_0x3e2de2){return _0x3e2de2();}};_0x1e314e[_0x14d89f(0x213,'ti]V')](),state[_0x14d89f(0x3d4,'&6vs')][state[_0x14d89f(0x128,'TER5')]]=[],_0x4bc164['DGFId'](saveState),renderLayer3();});function toggleL3Answer(_0x344e8a){const _0x5eed6b=_0x1fda99,_0x39defa={'DpZSv':function(_0x2755c0,_0x2a85dd){return _0x2755c0===_0x2a85dd;},'RqgeV':function(_0x5df8ec){return _0x5df8ec();}};state[_0x5eed6b(0x484,'8uw[')][state[_0x5eed6b(0x1a8,'dXO[')]]=_0x39defa[_0x5eed6b(0x391,'N#QB')](state[_0x5eed6b(0x112,'zP8n')][state[_0x5eed6b(0x219,'MWBO')]],_0x344e8a)?null:_0x344e8a,_0x39defa[_0x5eed6b(0x185,'zP8n')](saveState),renderLayer3();}document[_0x1fda99(0x3ff,'mCT*')]('l3SameBtn')[_0x1fda99(0x262,'oaqe')]('click',()=>toggleL3Answer(!![])),document[_0x1fda99(0x1ae,'T1AU')](_0x1fda99(0x413,'%lT!'))['addEventListener']('click',()=>toggleL3Answer(![]));function _0x298f(_0x505d5e,_0xa373c4){const _0x2ff14d=_0x2ff1();return _0x298f=function(_0x298f60,_0x52cbcd){_0x298f60=_0x298f60-0xe3;let _0x381b63=_0x2ff14d[_0x298f60];if(_0x298f['sjvZOm']===undefined){var _0x59121b=function(_0x45b673){const _0x8206b='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0x5d55ae='',_0x1cbcf6='';for(let _0x370ac9=0x0,_0xe82173,_0x4c7609,_0x25771d=0x0;_0x4c7609=_0x45b673['charAt'](_0x25771d++);~_0x4c7609&&(_0xe82173=_0x370ac9%0x4?_0xe82173*0x40+_0x4c7609:_0x4c7609,_0x370ac9++%0x4)?_0x5d55ae+=String['fromCharCode'](0xff&_0xe82173>>(-0x2*_0x370ac9&0x6)):0x0){_0x4c7609=_0x8206b['indexOf'](_0x4c7609);}for(let _0xb59433=0x0,_0x57081e=_0x5d55ae['length'];_0xb59433<_0x57081e;_0xb59433++){_0x1cbcf6+='%'+('00'+_0x5d55ae['charCodeAt'](_0xb59433)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x1cbcf6);};const _0x2af95e=function(_0x18412d,_0x2cc66a){let _0x261ad2=[],_0xc6f728=0x0,_0x40d815,_0x43d648='';_0x18412d=_0x59121b(_0x18412d);let _0x15f44a;for(_0x15f44a=0x0;_0x15f44a<0x100;_0x15f44a++){_0x261ad2[_0x15f44a]=_0x15f44a;}for(_0x15f44a=0x0;_0x15f44a<0x100;_0x15f44a++){_0xc6f728=(_0xc6f728+_0x261ad2[_0x15f44a]+_0x2cc66a['charCodeAt'](_0x15f44a%_0x2cc66a['length']))%0x100,_0x40d815=_0x261ad2[_0x15f44a],_0x261ad2[_0x15f44a]=_0x261ad2[_0xc6f728],_0x261ad2[_0xc6f728]=_0x40d815;}_0x15f44a=0x0,_0xc6f728=0x0;for(let _0x488e1e=0x0;_0x488e1e<_0x18412d['length'];_0x488e1e++){_0x15f44a=(_0x15f44a+0x1)%0x100,_0xc6f728=(_0xc6f728+_0x261ad2[_0x15f44a])%0x100,_0x40d815=_0x261ad2[_0x15f44a],_0x261ad2[_0x15f44a]=_0x261ad2[_0xc6f728],_0x261ad2[_0xc6f728]=_0x40d815,_0x43d648+=String['fromCharCode'](_0x18412d['charCodeAt'](_0x488e1e)^_0x261ad2[(_0x261ad2[_0x15f44a]+_0x261ad2[_0xc6f728])%0x100]);}return _0x43d648;};_0x298f['ljTLTd']=_0x2af95e,_0x505d5e=arguments,_0x298f['sjvZOm']=!![];}const _0x33ff97=_0x2ff14d[0x0],_0x43e6e5=_0x298f60+_0x33ff97,_0x14014d=_0x505d5e[_0x43e6e5];return!_0x14014d?(_0x298f['qxJezm']===undefined&&(_0x298f['qxJezm']=!![]),_0x381b63=_0x298f['ljTLTd'](_0x381b63,_0x52cbcd),_0x505d5e[_0x43e6e5]=_0x381b63):_0x381b63=_0x14014d,_0x381b63;},_0x298f(_0x505d5e,_0xa373c4);}const sliderTrack=document[_0x1fda99(0x360,'U5o$')](_0x1fda99(0x433,'CHzX'));let sliderDragging=![];function updateSliderFromPointer(_0x24ebac){const _0x6fb41a=_0x1fda99,_0xf32d47={'OHzJP':function(_0x491c82,_0x17bf70){return _0x491c82===_0x17bf70;},'WkWbT':function(_0xb410e7,_0x5f2bf5){return _0xb410e7-_0x5f2bf5;},'HQGCO':function(_0x2649d1,_0x5c6706){return _0x2649d1/_0x5c6706;},'iWKeI':function(_0x588b9c,_0x1a27d2){return _0x588b9c+_0x1a27d2;},'EPTxN':function(_0x35488d,_0x47807){return _0x35488d*_0x47807;},'sudEi':function(_0x404f2e){return _0x404f2e();}},_0x83db78=sliderTrack[_0x6fb41a(0x32a,'zP8n')](),_0x4f6ab1=state[_0x6fb41a(0x1a8,'dXO[')]===0x0||_0xf32d47[_0x6fb41a(0x3fe,'ti]V')](state[_0x6fb41a(0x3ee,'CHzX')],0x1),_0x11690c=_0x4f6ab1?_0xf32d47[_0x6fb41a(0x2b3,'zWD2')](_0x24ebac['clientY'],_0x83db78[_0x6fb41a(0x294,'bp*(')])/_0x83db78[_0x6fb41a(0x13e,'o@!)')]:_0xf32d47[_0x6fb41a(0x135,'o@!)')](_0x24ebac[_0x6fb41a(0x512,'%#LR')]-_0x83db78[_0x6fb41a(0x525,'O3Kn')],_0x83db78[_0x6fb41a(0x127,'ti]V')]),_0x4a12c0=Math['max'](0x0,Math[_0x6fb41a(0x4f4,'Nkyt')](0x1,(_0x11690c-0.1)/0.8));state[_0x6fb41a(0x1bb,'o@!)')]=_0xf32d47['iWKeI'](0.12,_0xf32d47[_0x6fb41a(0x43c,'g&MC')](_0x4a12c0,0.76)),_0xf32d47[_0x6fb41a(0x2b5,'%p3$')](renderLayer3);}sliderTrack[_0x1fda99(0x395,'t%i]')](_0x1fda99(0x1b7,'o@!)'),_0x22c157=>{const _0x47c128=_0x1fda99,_0x1228bb={'VAGuU':function(_0x327349,_0x700f45){return _0x327349(_0x700f45);}};sliderDragging=!![],sliderTrack['setPointerCapture'](_0x22c157['pointerId']),_0x1228bb[_0x47c128(0x397,'VJtk')](updateSliderFromPointer,_0x22c157);}),sliderTrack[_0x1fda99(0x398,'%#LR')](_0x1fda99(0x4cd,'oaqe'),_0x107613=>{const _0xf8a69a={'LegWR':function(_0x57bffd,_0x2381d4){return _0x57bffd(_0x2381d4);}};if(!sliderDragging)return;_0xf8a69a['LegWR'](updateSliderFromPointer,_0x107613);}),sliderTrack['addEventListener'](_0x1fda99(0x4f7,'TER5'),()=>{const _0xecb465={'yrTSJ':function(_0x3e48c1){return _0x3e48c1();}};sliderDragging&&(sliderDragging=![],_0xecb465['yrTSJ'](saveState));}),sliderTrack[_0x1fda99(0x395,'t%i]')](_0x1fda99(0x160,'QBb('),()=>{sliderDragging=![];}),document[_0x1fda99(0x310,']5Y0')](_0x1fda99(0x17a,'$cfk'),_0x407e90=>{const _0x2fc5bf=_0x1fda99,_0x276c78={'mQVCZ':function(_0x3dfeba,_0x10a1fc){return _0x3dfeba===_0x10a1fc;},'HvewA':'ArrowRight','qvbyv':function(_0xb81d99,_0x4d7f03){return _0xb81d99(_0x4d7f03);},'rCghe':function(_0x2d2c6e,_0x14b637){return _0x2d2c6e+_0x14b637;},'aVshL':function(_0x52187d,_0x1d2361){return _0x52187d===_0x1d2361;},'CFLjO':_0x2fc5bf(0x359,'v[EJ'),'Mpmcx':function(_0x5a133b,_0x34ef24){return _0x5a133b(_0x34ef24);},'xWotG':function(_0x5e8ffe,_0x5d1105){return _0x5e8ffe-_0x5d1105;},'nOMNR':function(_0x5cc67e,_0x5f3cc7){return _0x5cc67e===_0x5f3cc7;},'bRCtW':function(_0x121b8e){return _0x121b8e();},'DqHZe':function(_0x3327c1){return _0x3327c1();},'rvtiT':function(_0x3db680,_0x2fc7b8){return _0x3db680===_0x2fc7b8;},'qKtxT':_0x2fc5bf(0x4aa,'Nkyt'),'wUxJi':function(_0x531a4b,_0x59db9e){return _0x531a4b===_0x59db9e;}};if(_0x276c78[_0x2fc5bf(0x459,'I%U2')](_0x407e90[_0x2fc5bf(0x35b,'[QCH')],_0x276c78['HvewA']))_0x407e90[_0x2fc5bf(0x4f3,'3UAm')](),_0x276c78[_0x2fc5bf(0x117,'cyeW')](setLayer,_0x276c78[_0x2fc5bf(0x47f,'3UAm')](state['layer'],0x1));else{if(_0x276c78[_0x2fc5bf(0x41e,'g&MC')](_0x407e90[_0x2fc5bf(0x38e,'g&MC')],_0x276c78['CFLjO']))_0x407e90[_0x2fc5bf(0x221,'Nz[t')](),_0x276c78[_0x2fc5bf(0x1e8,'%lT!')](setLayer,_0x276c78['xWotG'](state['layer'],0x1));else{if(_0x407e90[_0x2fc5bf(0x282,'T1AU')]==='\x20'||_0x276c78[_0x2fc5bf(0x1bf,'t%i]')](_0x407e90[_0x2fc5bf(0x52c,'#%uT')],_0x2fc5bf(0x473,'f9h['))){_0x407e90['preventDefault']();if(_0x276c78[_0x2fc5bf(0x4ad,'^y1#')](state[_0x2fc5bf(0x489,'MWBO')],0x0))state[_0x2fc5bf(0xea,'zP8n')]=!state[_0x2fc5bf(0x1da,'t@rl')],_0x276c78[_0x2fc5bf(0x356,'w@ln')](saveState),_0x276c78[_0x2fc5bf(0x522,'ti]V')](renderLayer1);else{if(_0x276c78[_0x2fc5bf(0x34d,'[QCH')](state[_0x2fc5bf(0x47b,'O3Kn')],0x1))document[_0x2fc5bf(0x3ab,'ti]V')](_0x276c78[_0x2fc5bf(0x163,'e!hA')])[_0x2fc5bf(0x3a9,'%lT!')]();else _0x276c78[_0x2fc5bf(0x3b4,'fn1M')](state['layer'],0x2)&&(state[_0x2fc5bf(0x446,'oqNF')]=PRESET_POS[_0x2fc5bf(0x274,'mCT*')](_0x4fb398=>_0x4fb398>state[_0x2fc5bf(0x418,']5Y0')]+0.05)??PRESET_POS[0x0],saveState(),_0x276c78['bRCtW'](renderLayer3));}}}}}),window[_0x1fda99(0x262,'oaqe')]('resize',()=>{const _0x238ce0=_0x1fda99;if(l1Three)l1Three[_0x238ce0(0x39f,'v[EJ')]();l2Three&&(l2Three['leftBase'][_0x238ce0(0x17b,'MWBO')](),l2Three[_0x238ce0(0x4ee,'VJtk')][_0x238ce0(0x1c7,'8uw[')]());if(l3Three)l3Three[_0x238ce0(0x1b3,'Nz[t')]();});function renderAll(){const _0x2d84fe=_0x1fda99,_0x53b90f={'vTplK':function(_0x5ae6fc,_0x19d205){return _0x5ae6fc===_0x19d205;},'HRaNA':_0x2d84fe(0x4c1,'oaqe'),'DXFwz':function(_0x36fe96,_0x4f6d9d){return _0x36fe96===_0x4f6d9d;},'uxNMY':'#layerTabs\x20.tab-btn','kYQTf':_0x2d84fe(0x2e3,'%p3$'),'KKczu':function(_0x29979e){return _0x29979e();}};document[_0x2d84fe(0x427,'I%U2')](_0x53b90f[_0x2d84fe(0x511,'ecY7')])[_0x2d84fe(0x4ca,'e!hA')](_0x5816aa=>{const _0x5686d6=_0x2d84fe;_0x5816aa[_0x5686d6(0x539,'t%i]')][_0x5686d6(0x466,'g&MC')](_0x5686d6(0x2aa,'CHzX'),_0x53b90f['vTplK'](Number(_0x5816aa[_0x5686d6(0x42f,'oqNF')][_0x5686d6(0x244,'bp*(')]),state['layer']));}),document['querySelectorAll'](_0x53b90f['kYQTf'])[_0x2d84fe(0x206,'ecY7')]((_0x36644f,_0x926222)=>{const _0x4be18e=_0x2d84fe;_0x36644f['classList']['toggle'](_0x53b90f[_0x4be18e(0x444,']5Y0')],_0x53b90f['DXFwz'](_0x926222,state['layer']));});if(state[_0x2d84fe(0x23b,'fn1M')]===0x0){_0x53b90f[_0x2d84fe(0x2f6,'oaqe')](initLayer1Three);if(l1Three)l1Three[_0x2d84fe(0x392,'ti]V')]();}else{if(state[_0x2d84fe(0x2b7,'t%i]')]===0x1)initLayer2Three(),l2Three&&(l2Three['leftBase']['resize'](),l2Three[_0x2d84fe(0x3d6,'fn1M')][_0x2d84fe(0x2bb,'%#LR')]());else{if(_0x53b90f[_0x2d84fe(0x48b,'fn1M')](state[_0x2d84fe(0x20a,'&6vs')],0x2)){initLayer3Three();if(l3Three)l3Three[_0x2d84fe(0x1c7,'8uw[')]();}}}_0x53b90f[_0x2d84fe(0x16e,'CHzX')](renderLayer1),renderLayer2(),_0x53b90f['KKczu'](renderLayer3);}renderAll(),animate();var version_ = 'jsjiami.com.v7';
+  </script>
+</body>
+</html>
