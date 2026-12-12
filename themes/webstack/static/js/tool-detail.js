@@ -10,6 +10,7 @@
 
   var SITE_ORIGIN = 'https://edui123.com/';
   var DETAIL_IMG_BASE = '/images/details/';
+  var LQIP_DATA_URL = '/data/detail-lqip.json';
   var CATE_LABELS = {
     syds: '数与代数',
     txjh: '图形与几何',
@@ -36,6 +37,10 @@
   var itemBySlug = Object.create(null);
   var dataLoaded = false;
   var dataLoading = false;
+  var lqipMap = Object.create(null);
+  var lqipLoaded = false;
+  var lqipLoading = false;
+  var lqipCallbacks = [];
   var pendingOpenKey = null;
   var modalEl = null;
   var suppressOverlayClickUntil = 0;
@@ -67,6 +72,13 @@
     if (!val) return '';
     if (/^https?:\/\//i.test(val) || val.charAt(0) === '/') return val;
     return DETAIL_IMG_BASE + val.replace(/^\.?\//, '');
+  }
+
+  function extractDetailImageName(img) {
+    var val = String(img || '').trim();
+    if (!val) return '';
+    var parts = val.split('/');
+    return parts[parts.length - 1] || '';
   }
 
   function makeSlug(siteLink) {
@@ -101,7 +113,8 @@
             siteSnip: raw.siteSnip || '',
             siteCate: normalizeCate(raw.siteCate),
             wechatLink: (raw.wechatLink || '').trim(),
-            detailImage: resolveDetailImage(raw.detailImage)
+            detailImage: resolveDetailImage(raw.detailImage),
+            detailImageName: extractDetailImageName(raw.detailImage)
           };
           if (item.siteLink) itemByKey[item.siteLink] = item;
           if (item.slug) itemBySlug[item.slug] = item;
@@ -150,6 +163,41 @@
     xhr.onerror = function () {
       dataLoading = false;
       if (callback) callback();
+    };
+    xhr.send();
+  }
+
+  function ensureLqip(callback) {
+    if (lqipLoaded) {
+      if (callback) callback(lqipMap);
+      return;
+    }
+    if (callback) lqipCallbacks.push(callback);
+    if (lqipLoading) return;
+    lqipLoading = true;
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', LQIP_DATA_URL, true);
+    xhr.onload = function () {
+      lqipLoading = false;
+      lqipLoaded = true;
+      if (xhr.status >= 200 && xhr.status < 400) {
+        try {
+          var parsed = JSON.parse(xhr.responseText);
+          if (parsed && typeof parsed === 'object') {
+            lqipMap = parsed;
+          }
+        } catch (e) {}
+      }
+      var cbs = lqipCallbacks.slice();
+      lqipCallbacks = [];
+      cbs.forEach(function (fn) { fn(lqipMap); });
+    };
+    xhr.onerror = function () {
+      lqipLoading = false;
+      lqipLoaded = true;
+      var cbs = lqipCallbacks.slice();
+      lqipCallbacks = [];
+      cbs.forEach(function (fn) { fn(lqipMap); });
     };
     xhr.send();
   }
@@ -454,14 +502,49 @@
     var dialog = document.getElementById('tdDialog');
     dialog.classList.add('td-dialog-poster');
 
+    var lqipSrc = (item.detailImageName && lqipMap[item.detailImageName]) || '';
+
     var body = document.getElementById('tdBody');
     body.innerHTML =
       '<div class="td-poster-wrap">' +
         '<a class="td-poster-link" id="tdPosterOpenLink" href="' + escapeHtml(item.siteLink || item.fullUrl) + '" target="_blank" rel="noopener" title="点击打开工具">' +
-          '<img class="td-poster-img" src="' + escapeHtml(item.detailImage) + '" alt="' + escapeHtml(item.siteName) + '作品详情">' +
+          '<div class="td-poster-stage" id="tdPosterStage">' +
+            '<img class="td-poster-lqip" id="tdPosterLqip" src="' + escapeHtml(lqipSrc) + '" alt="" aria-hidden="true">' +
+            '<img class="td-poster-img" id="tdPosterImg" src="' + escapeHtml(item.detailImage) + '" alt="' + escapeHtml(item.siteName) + '作品详情" decoding="async">' +
+          '</div>' +
         '</a>' +
       '</div>';
     body.scrollTop = 0;
+
+    var stageEl = document.getElementById('tdPosterStage');
+    var lqipEl = document.getElementById('tdPosterLqip');
+    var imgEl = document.getElementById('tdPosterImg');
+    var revealFull = function () {
+      if (stageEl) stageEl.classList.add('is-loaded');
+    };
+
+    if (imgEl) {
+      if (imgEl.complete && imgEl.naturalWidth > 0) {
+        revealFull();
+      } else {
+        imgEl.addEventListener('load', function () {
+          if (typeof imgEl.decode === 'function') {
+            imgEl.decode().then(revealFull, revealFull);
+          } else {
+            revealFull();
+          }
+        }, { once: true });
+        imgEl.addEventListener('error', revealFull, { once: true });
+      }
+    }
+
+    if (!lqipSrc && !lqipLoaded && item.detailImageName) {
+      ensureLqip(function (map) {
+        if (lqipEl && stageEl && !stageEl.classList.contains('is-loaded') && map[item.detailImageName]) {
+          lqipEl.src = map[item.detailImageName];
+        }
+      });
+    }
 
     var posterLink = document.getElementById('tdPosterOpenLink');
     if (posterLink) {
@@ -572,6 +655,12 @@
     ensureData(function () {
       checkHashAndOpen();
     });
+    var preloadLqip = function () { ensureLqip(); };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(preloadLqip, { timeout: 1500 });
+    } else {
+      setTimeout(preloadLqip, 300);
+    }
   });
 
   window.openToolDetail = openToolDetail;
