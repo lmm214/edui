@@ -79,7 +79,8 @@
                 {{range .item}}
                 {{if .siteSnip}}
                 <div class="col-sm-3">
-                    <div class="xe-widget xe-conversations card-style label-info box2" onclick="window.open('{{.siteLink}}', '_blank')" data-toggle="tooltip" data-placement="bottom" title="" data-original-title="{{.siteLink}}" {{ if eq $sub "课中互动" }}data-cate='{{ .siteCate | jsonify }}'{{ end }}>
+                    {{ $hasDetail := and (eq $sub "课中互动") (or .detailImage .wechatLink) }}
+                    <div class="xe-widget xe-conversations card-style label-info box2" onclick="{{ if $hasDetail }}window.openToolDetail && window.openToolDetail('{{.siteLink}}'){{ else }}window.open('{{.siteLink}}', '_blank'){{ end }}" data-toggle="tooltip" data-placement="bottom" title="" data-original-title="{{.siteLink}}" {{ if eq $sub "课中互动" }}data-cate='{{ .siteCate | jsonify }}'{{ end }}>
                         <div class="card-image">
                             <img data-src="{{.siteSnip}}" class="lozad card-preview" alt="{{.siteName}}">
                             {{ if eq $sub "课中互动" }}
@@ -138,10 +139,11 @@
                 {{range .item}}
                 {{if not .siteSnip}}
                 <div class="col-sm-3">
+                    {{ $hasDetail := and (eq $sub "课中互动") (or .detailImage .wechatLink) }}
                     {{if .siteImage}}
                     <div class="xe-widget xe-conversations box2 label-info" data-toggle="tooltip" data-placement="bottom" title="" data-original-title="<img src='{{.siteImage}}' width='148'>" {{ if eq $sub "课中互动" }}data-cate='{{ .siteCate | jsonify }}'{{ end }}>
                     {{ else }}
-                    <div class="xe-widget xe-conversations box2 label-info" onclick="window.open('{{.siteLink}}', '_blank')" data-toggle="tooltip" data-placement="bottom" title="" data-original-title="{{.siteLink}}" {{ if eq $sub "课中互动" }}data-cate='{{ .siteCate | jsonify }}'{{ end }}>
+                    <div class="xe-widget xe-conversations box2 label-info" onclick="{{ if $hasDetail }}window.openToolDetail && window.openToolDetail('{{.siteLink}}'){{ else }}window.open('{{.siteLink}}', '_blank'){{ end }}" data-toggle="tooltip" data-placement="bottom" title="" data-original-title="{{.siteLink}}" {{ if eq $sub "课中互动" }}data-cate='{{ .siteCate | jsonify }}'{{ end }}>
                     {{ end }}
                         <div class="xe-comment-entry">
                             <a class="xe-user-img">
@@ -233,6 +235,8 @@
 <!-- 合并后的核心脚本 (替代 bootstrap / TweenMax / resizeable / xenon-toggle / xenon-custom / lozad) -->
 <script src="/js/app.js"></script>
 <script src="/js/LetterAvatar.js"></script>
+<script src="/js/qrcode-lite.js"></script>
+<script src="/js/tool-detail.js"></script>
 
 <script type="text/javascript">
 (function(){
@@ -250,6 +254,7 @@
       if (xhr.status >= 200 && xhr.status < 400) {
         var data = JSON.parse(xhr.responseText);
         linksData = data;
+        window.__eduiLinksData = data;
         searchData = [];
         if (data.list) {
           data.list.forEach(function(category) {
@@ -263,7 +268,10 @@
                       siteLink: item.siteLink || '',
                       siteLogo: item.siteLogo || '',
                       siteImage: item.siteImage || '',
-                      siteSnip: item.siteSnip || ''
+                      siteSnip: item.siteSnip || '',
+                      detailImage: item.detailImage || '',
+                      wechatLink: item.wechatLink || '',
+                      subTag: subCategory.tag || ''
                     });
                   });
                 }
@@ -319,8 +327,12 @@
         var cardRow = document.createElement('div');
         cardRow.className = 'row';
         cardItems.forEach(function(item) {
+          var hasDetail = item.subTag === '课中互动' && (item.detailImage || item.wechatLink);
+          var clickAction = hasDetail
+            ? 'window.openToolDetail && window.openToolDetail(\'' + item.siteLink + '\')'
+            : 'window.open(\'' + item.siteLink + '\', \'_blank\')';
           var html = '<div class="col-sm-3">';
-          html += '<div class="xe-widget xe-conversations card-style label-info box2" onclick="window.open(\'' + item.siteLink + '\', \'_blank\')" data-toggle="tooltip" data-placement="bottom" data-original-title="' + item.siteLink + '">';
+          html += '<div class="xe-widget xe-conversations card-style label-info box2" onclick="' + clickAction + '" data-toggle="tooltip" data-placement="bottom" data-original-title="' + item.siteLink + '">';
           html += '<div class="card-image"><img data-src="' + item.siteSnip + '" class="lozad card-preview" alt="' + item.siteName + '"></div>';
           html += '<div class="card-content"><div class="card-header"><div class="card-title"><strong class="overflowClip_1">' + item.siteName + '</strong></div></div>';
           html += '<p class="card-description overflowClip_1">' + item.description + '</p></div></div></div>';
@@ -336,11 +348,15 @@
         var normalRow = document.createElement('div');
         normalRow.className = 'row';
         normalItems.forEach(function(item) {
+          var hasDetail = item.subTag === '课中互动' && (item.detailImage || item.wechatLink);
+          var clickAction = hasDetail
+            ? 'window.openToolDetail && window.openToolDetail(\'' + item.siteLink + '\')'
+            : 'window.open(\'' + item.siteLink + '\', \'_blank\')';
           var html = '<div class="col-sm-3">';
           if (item.siteImage) {
             html += '<div class="xe-widget xe-conversations box2 label-info" data-toggle="tooltip" data-placement="bottom" data-original-title="<img src=\'' + item.siteImage + '\' width=\'148\'>">';
           } else {
-            html += '<div class="xe-widget xe-conversations box2 label-info" onclick="window.open(\'' + item.siteLink + '\', \'_blank\')" data-toggle="tooltip" data-placement="bottom" data-original-title="' + item.siteLink + '">';
+            html += '<div class="xe-widget xe-conversations box2 label-info" onclick="' + clickAction + '" data-toggle="tooltip" data-placement="bottom" data-original-title="' + item.siteLink + '">';
           }
           html += '<div class="xe-comment-entry"><a class="xe-user-img">';
           if (item.siteLogo) {
@@ -366,7 +382,8 @@
 
     // 搜索结果中的点击记录
     container.querySelectorAll('.xe-widget').forEach(function(widget) {
-      widget.addEventListener('click', function() {
+      widget.addEventListener('click', function(ev) {
+        if (ev.target.closest('.card-detail-btn')) return;
         var itemclick = this.getAttribute('data-original-title');
         if (itemclick && !itemclick.startsWith('<img')) {
           saveToHistory(itemclick);
@@ -391,6 +408,7 @@
     dataClick.push(url);
     localStorage.setItem(myStorage, JSON.stringify(dataClick));
   }
+  window.__eduiSaveHistory = saveToHistory;
 
   function initBrowsingHistory() {
     var myStorageData = JSON.parse(localStorage.getItem(myStorage)) || [];
@@ -419,6 +437,7 @@
 
     // 全局 xe-widget 点击记录
     document.addEventListener('click', function(ev) {
+      if (ev.target.closest('.card-detail-btn')) return;
       var widget = ev.target.closest('.xe-widget');
       if (!widget) return;
       var itemclick = widget.getAttribute('data-original-title');
