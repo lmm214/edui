@@ -407,6 +407,15 @@
       cursor: pointer;
     }
 
+    .dock-range.short {
+      width: 150px;
+    }
+
+    .dock-range:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
     .dock-range::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
@@ -457,6 +466,7 @@
       .seg-btn { font-size: 14px; padding: 5px 12px; }
       .dock-btn { font-size: 14px; padding: 6px 12px; }
       .dock-range { width: 150px; }
+      .dock-range.short { width: 110px; }
       .edge-data-panel { padding: 6px 14px; gap: 12px; }
       .data-row + .data-row { padding-left: 12px; }
     }
@@ -555,7 +565,7 @@
           targetDist: 9.4
         }
       };
-const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
+
       function curPath() {
         return state.paths[state.mode];
       }
@@ -706,43 +716,64 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
               cutPos[2]
             ];
           } else {
+            const Rcur = lerp(STRIP_R, 0.92, uf);
+            const czShift = lerp(0, -0.65, uf);
+
             if (subBand === 1) {
-              // 中间 1/3：小莫比乌斯带（XY 平面）
-              const Rsmall = STRIP_R * 0.68;
+              // 中间 1/3：小莫比乌斯带保持在 XZ 平面，平滑微缩并后移，绝不与外环相交
               const theta = 2 * Math.PI * (u - 0.5);
               const alpha = Math.PI * (u - 0.5);
-              const rx = Math.cos(theta), ry = Math.sin(theta);
+              const rx = Math.sin(theta), rz = -Math.cos(theta);
               const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
-              const wPos = v * STRIP_W * 1.12;
-              const target = [
-                Rsmall * Math.cos(theta) - 0.55 + wPos * sinA * rx,
-                Rsmall * Math.sin(theta) + wPos * sinA * ry,
-                wPos * cosA
-              ];
+              const wPos = v * STRIP_W;
               return [
-                lerp(cutPos[0], target[0], uf),
-                lerp(cutPos[1], target[1], uf),
-                lerp(cutPos[2], target[2], uf)
+                Rcur * rx + wPos * sinA * rx,
+                wPos * cosA,
+                Rcur * rz + czShift + wPos * sinA * rz
               ];
             } else {
-              // 两边 2/3：大普通环（XZ 平面），穿过小环内部形成真实三维互锁
+              // 两边 2/3：先沿法向管面外扩脱离中间环，再平滑舒展为穿过小环中心的 YZ 平面大环（全程零穿透）
               const s = subBand === 0 ? u : (1 + u);
               const vLocal = subBand === 0 ? (v + 1 / 3) : (1 / 3 - v);
-              const phi = Math.PI * (s - 1);
-              const Rbig = STRIP_R * 1.08;
-              const alphaBig = 2 * Math.PI * (s - 1);
-              const rx = Math.cos(phi), rz = Math.sin(phi);
-              const cosA = Math.cos(alphaBig), sinA = Math.sin(alphaBig);
-              const wPos = vLocal * STRIP_W * 1.08;
-              const target = [
-                Rbig * Math.cos(phi) + 0.65 + wPos * sinA * rx,
-                wPos * cosA,
-                Rbig * Math.sin(phi) + wPos * sinA * rz
-              ];
+              const theta = 2 * Math.PI * (s - 0.5);
+              const alpha = Math.PI * (s - 0.5);
+              const tInflate = smoothstep(Math.min(1, uf * 1.6));
+              const tUncoil = smoothstep(Math.max(0, (uf - 0.15) / 0.85));
+
+              const rTube = lerp(STRIP_W / 3 + Math.abs(gapShift), 0.72, tInflate);
+              const rEff = Rcur - rTube * Math.sin(alpha);
+              const cxCab = rEff * Math.sin(theta);
+              const cyCab = -rTube * Math.cos(alpha);
+              const czCab = -rEff * Math.cos(theta) + czShift;
+
+              const Rbig = 1.45;
+              const zBigCenter = 0.85;
+              const cxTgt = 0;
+              const cyTgt = -Rbig * Math.cos(alpha);
+              const czTgt = zBigCenter - Rbig * Math.sin(alpha);
+
+              const cx = lerp(cxCab, cxTgt, tUncoil);
+              const cy = lerp(cyCab, cyTgt, tUncoil);
+              const cz = lerp(czCab, czTgt, tUncoil);
+
+              const wxCab = Math.sin(alpha) * Math.sin(theta);
+              const wyCab = Math.cos(alpha);
+              const wzCab = -Math.sin(alpha) * Math.cos(theta);
+              const wxTgt = 0;
+              const wyTgt = Math.cos(alpha);
+              const wzTgt = Math.sin(alpha);
+
+              let wx = lerp(wxCab, wxTgt, tUncoil);
+              let wy = lerp(wyCab, wyTgt, tUncoil);
+              let wz = lerp(wzCab, wzTgt, tUncoil);
+              const wl = Math.hypot(wx, wy, wz) || 1;
+              wx /= wl; wy /= wl; wz /= wl;
+
+              const wPos = vLocal * STRIP_W;
               return [
-                lerp(cutPos[0], target[0], uf),
-                lerp(cutPos[1], target[1], uf),
-                lerp(cutPos[2], target[2], uf)
+                cx + wPos * wx,
+                cy + wPos * wy,
+                cz + wPos * wz
               ];
             }
           }
@@ -863,7 +894,7 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
 
         return g;
       }
-
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
       // 创建 3D 剪刀模型
       function createScissorsMesh() {
         const g = new THREE.Group();
@@ -1498,15 +1529,23 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
           parts.push(`<button class="dock-btn" id="dBtnReset">重置</button>`);
         } else if (state.exp === 3 || state.exp === 4) {
           const cs = state.exp === 3 ? path.exp3 : path.exp4;
-          const pct = Math.round(cs.cutProgress * 100);
+          const cutPct = Math.round(cs.cutProgress * 100);
+          const unfoldPct = Math.round(cs.unfoldProgress * 100);
+          const canUnfold = cs.cutProgress >= 0.99;
           parts.push(`
             <div class="dock-slider-wrap">
               <span class="dock-slider-label">剪开</span>
-              <input type="range" class="dock-range coral-thumb" id="dCutSlider" min="0" max="100" value="${pct}" />
+              <input type="range" class="dock-range short coral-thumb" id="dCutSlider" min="0" max="100" value="${cutPct}" />
             </div>
           `);
           parts.push('<div class="dock-divider"></div>');
-          parts.push(`<button class="dock-btn orange" id="dBtnUnfold" ${cs.cutProgress < 0.99 || cs.unfolding || cs.unfoldProgress >= 1 ? 'disabled' : ''}>拉开</button>`);
+          parts.push(`
+            <div class="dock-slider-wrap">
+              <span class="dock-slider-label">拉开</span>
+              <input type="range" class="dock-range short" id="dUnfoldSlider" min="0" max="100" value="${unfoldPct}" ${canUnfold ? '' : 'disabled'} />
+            </div>
+          `);
+          parts.push('<div class="dock-divider"></div>');
           parts.push(`<button class="dock-btn" id="dBtnReset">重置</button>`);
         }
 
@@ -1565,17 +1604,18 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
               cs.unfoldProgress = 0;
               cs.unfolding = false;
             }
-            const btnUnfold = byId('dBtnUnfold');
-            if (btnUnfold) {
-              btnUnfold.disabled = (cs.cutProgress < 0.99 || cs.unfolding || cs.unfoldProgress >= 1);
+            const unfoldSlider = byId('dUnfoldSlider');
+            if (unfoldSlider) {
+              unfoldSlider.disabled = (cs.cutProgress < 0.99);
+              if (cs.cutProgress < 0.99) unfoldSlider.value = 0;
             }
           };
         }
-        if (byId('dBtnUnfold')) {
-          byId('dBtnUnfold').onclick = () => {
+        if (byId('dUnfoldSlider')) {
+          byId('dUnfoldSlider').oninput = (e) => {
             const cs = state.exp === 3 ? path.exp3 : path.exp4;
-            cs.unfolding = true;
-            renderDock();
+            cs.unfolding = false;
+            cs.unfoldProgress = Number(e.target.value) / 100;
           };
         }
         if (byId('dBtnReset')) {
@@ -1749,8 +1789,9 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
             if (e3.unfoldProgress >= 1) {
               e3.unfoldProgress = 1;
               e3.unfolding = false;
-              renderDock();
             }
+            const uSlider = document.getElementById('dUnfoldSlider');
+            if (uSlider) uSlider.value = Math.round(e3.unfoldProgress * 100);
           }
         }
 
@@ -1772,8 +1813,9 @@ const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.loc
             if (e4.unfoldProgress >= 1) {
               e4.unfoldProgress = 1;
               e4.unfolding = false;
-              renderDock();
             }
+            const uSlider = document.getElementById('dUnfoldSlider');
+            if (uSlider) uSlider.value = Math.round(e4.unfoldProgress * 100);
           }
         }
 
