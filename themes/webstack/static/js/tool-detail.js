@@ -8,7 +8,9 @@
 (function (window, document) {
   'use strict';
 
-  var SITE_ORIGIN = 'https://edui123.com/';
+  var SITE_ORIGIN = (window.location && window.location.origin && /^https?:/i.test(window.location.origin))
+    ? (window.location.origin.replace(/\/+$/, '') + '/')
+    : 'https://edui123.com/';
   var DETAIL_IMG_BASE = '/images/details/';
   var LQIP_DATA_URL = '/data/detail-lqip.json';
   var CATE_LABELS = {
