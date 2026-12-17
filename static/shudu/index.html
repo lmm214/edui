@@ -67,6 +67,19 @@ nav{gap:calc(var(--top) * .32)}
 .tile.bad{color:#a5241b}
 .tile.bad:before{background:linear-gradient(135deg,#ffe6d7,#ffb49e)}
 .tile.bad .digit:after{content:'';position:absolute;bottom:-8%;left:10%;right:10%;height:2px;background:currentColor;border-radius:1em}
+/* 四种教学视图共用遮光层。行、列用箭头标示，宫用一圈金框标示。 */
+#board.teaching::before{content:'';position:absolute;inset:0;border-radius:inherit;background:#1d191552;pointer-events:none;z-index:1}
+#board.teaching .tile:is(.peer,.chosen){z-index:2}
+#board.teaching .tile.peer:not(.bad)::before{background:linear-gradient(145deg,#fff0ac,#ffd369 76%,#f7b643);box-shadow:inset 1px 2px 1px #fffada,inset -1px -2px 2px #cb7d2d8c}
+#board.teaching .tile.chosen{z-index:3;outline:max(2px,calc(2.4 * var(--u))) solid #fff5c2;outline-offset:-2px}
+#board.teaching .tile.chosen:not(.bad)::before{background:linear-gradient(135deg,#ffd368,#ffa626);box-shadow:inset 0 0 0 max(4px,calc(5 * var(--u))) #b4510a}
+.box.focus-box{position:relative}
+.box.focus-box::after{content:'';position:absolute;inset:calc(-3.3 * var(--u));border:max(1.5px,calc(2.8 * var(--u))) solid #fff2a2;border-radius:inherit;box-shadow:0 0 calc(6 * var(--u)) #f5a41a95;z-index:4;pointer-events:none}
+.guide{position:absolute;pointer-events:none;background:#fff2a2;width:calc(13 * var(--u));height:calc(21 * var(--u));clip-path:polygon(0 0,100% 50%,0 100%)}
+.guide.left{left:calc(-18 * var(--u))}
+.guide.right{right:calc(-18 * var(--u));transform:rotate(180deg)}
+.guide.top{top:calc(-23 * var(--u));transform:rotate(90deg)}
+.guide.bottom{bottom:calc(-23 * var(--u));transform:rotate(-90deg)}
 .tile:focus-visible{outline-color:#186fa7}
 .tile:active:not(:disabled){transform:translateY(1px);filter:none}
 .memos{display:grid;position:absolute;inset:5% 6% 9%;grid-template-columns:repeat(var(--bc),1fr);grid-template-rows:repeat(var(--br),1fr);font:600 calc(var(--cell)*.235)/1 var(--numbers);color:#38575b;pointer-events:none;place-items:center}
@@ -286,7 +299,6 @@ const shuffle = arr => {
   for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
   return arr;
 };
-const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
 const settings = {peers:true, matches:true, mistakes:true, clean:true, counts:true, timer:true, sound:true};
 let game, layout, lessonType='', tab=0, clue=null, pencil=false;
 let tiles=[], keys=[], toastId, audio, lastRun=null;
@@ -355,6 +367,7 @@ function generate(L,level){
   }
   return {start,answer};
 }
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
 function initial(){
   const start=('530070002'+'600195000'+'098040060'+'809060003'+'400803001'+'700020806'+'060030280'+'000419005'+'300080079').split('').map(Number);
   return {start,answer:search(geometry(9),start,1).first};
@@ -445,6 +458,27 @@ function setAttr(node,name,value){
 function setHidden(node,hidden){
   if(node.hidden!==hidden)node.hidden=hidden;
 }
+// 复用四个标记，选中角落时，同一格可以同时显示两个方向。
+const guides=['left','right','top','bottom'].map(side=>{
+  const el=document.createElement('i');el.className='guide '+side;
+  el.setAttribute('aria-hidden','true');return el;
+});
+function renderGuides(teaching){
+  const board=$('#board');
+  if(!teaching&&!board.classList.contains('teaching'))return;
+  board.classList.toggle('teaching',teaching);
+  const [row,col]=layout.groups[game.selected];
+  const showRow=teaching&&(tab===0||tab===3),showCol=teaching&&(tab===1||tab===3);
+  const targets=[showRow&&tiles[row[0]],showRow&&tiles[row[row.length-1]],
+                 showCol&&tiles[col[0]],showCol&&tiles[col[col.length-1]]];
+  guides.forEach((el,k)=>{
+    const tile=targets[k];
+    if(!tile)el.remove();else if(el.parentNode!==tile)tile.append(el);
+  });
+  const box=teaching&&tab>=2?tiles[game.selected].parentNode:null;
+  const old=board.querySelector('.focus-box');
+  if(old!==box){old?.classList.remove('focus-box');box?.classList.add('focus-box')}
+}
 function render(animate=-1){
   const g=game,L=layout,s=g.selected,teaching=lessonType==='teach',hinting=lessonType==='hint';
   const highlighted=teaching&&tab!==3?L.groups[s][tab]:hinting&&clue.group?clue.group:L.peers[s];
@@ -468,6 +502,7 @@ function render(animate=-1){
     tile.setAttribute('aria-label',position(i)+'，'+label);
     tile.innerHTML=v?'<span class="digit">'+v+'</span>':notes.length?'<span class="memos">'+notes.map(d=>'<span style="--x:'+((d-1)%L.bc+1)+';--y:'+(Math.floor((d-1)/L.bc)+1)+'">'+d+'</span>').join('')+'</span>':'';
   }
+  renderGuides(teaching);
   keys.forEach((k,i)=>{
     const d=i+1, left=Math.max(0,counts[d]),active=pencil?g.notes[s]&(1<<i):settings.matches&&g.values[s]===d;
     const count=settings.counts?String(left):'';
