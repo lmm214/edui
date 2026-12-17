@@ -438,8 +438,12 @@ try{
    game.level=a.level;game.outline=a.outline??(a.manual===true&&!s.options?.lines);
    if(Array.isArray(a.stars))game.stars=a.stars.filter(n=>Number.isInteger(n)&&figures[n]);
    for(const pair of a.placed||[]){
-    const [i,j]=pair;if(!Number.isInteger(i)||!Number.isInteger(j)||!home[i]||!compatible(i,j)||game.placed.some(([a,b])=>a===i||b===j))break;
-    game.placed.push(pair);
+    const [i,j,rot,flip=false]=pair;if(!Number.isInteger(i)||!Number.isInteger(j)||!home[i]||!compatible(i,j)||game.placed.some(([a,b])=>a===i||b===j))break;
+    // 旧进度可能没记翻面或角度，按目标顶点补齐板面朝向。
+    for(const r of Number.isInteger(rot)?[rot]:[0,1,2,3,4,5,6,7]){
+     if(matches(i,j,r,flip)){game.placed.push([i,j,r,flip]);break}
+     if(matches(i,j,r,!flip)){game.placed.push([i,j,r,!flip]);break}
+    }
    }
   }
  }
@@ -448,7 +452,6 @@ let playing=false,lesson='intro',selected=-1,group=-1,apart=false,question=0,fou
 let hand=null,drag=null,spin=null,tip=false,flash='',flashTimer=0,focusPiece=-1,fx=null,raf=0;
 // 未完成的木板可以暂放在桌面上，重新选中时接着调整。
 const loose=new Map();
-const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
 let width=0,height=0,ratio=1,L,grain=null,panelGrain=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const complete=()=>game.placed.length===7;
@@ -571,7 +574,7 @@ function loadWood(){
 }
 function texture(path,bb,angle,opacity,index=0){
  if(!grain)return;
- g.save();g.clip(path);g.globalCompositeOperation='overlay';g.globalAlpha*=opacity;
+ g.save();if(path)g.clip(path);g.globalCompositeOperation='overlay';g.globalAlpha*=opacity;
  g.translate(bb.cx,bb.cy);g.rotate(angle);const w=Math.abs(bb.w*Math.cos(angle))+Math.abs(bb.h*Math.sin(angle))+2;
  const h=Math.abs(bb.h*Math.cos(angle))+Math.abs(bb.w*Math.sin(angle))+2;
  const srcW=index?Math.min(780,440+w*.62):1280,srcH=Math.min(640,srcW*h/w*1.15);
@@ -610,6 +613,7 @@ function drawFrame(){
  g.save();g.clip(well);stroke(well,'#230d0690',s*.015);stroke(well,'#220a0244',s*.035);
  for(const p of L.whole){stroke(polygon(p),'#361703a8',s*.004);stroke(polygon(shift(p,0,.92)),'#ffcd8966',.85)}g.restore();
 }
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
 function board(){
  const pad=Math.ceil(L.side*.14),sz=Math.ceil((L.side+2*pad)*ratio),key=[sz,L.side,ratio,!!grain].join('/');
  if(!panelGrain||panelGrain.key!==key){
@@ -632,9 +636,21 @@ function inset(poly,amount){
   const [u,v,a,b]=lines[(i+lines.length-1)%lines.length],t=((u-x)*b-(v-y)*a)/(dx*b-dy*a);return [x+t*dx,y+t*dy];
  });
 }
+// 在原板的局部坐标中固定木纹取样和底色，用与 pose 相同的顺序翻面、旋转。
+const grainUnit=128,grainAngles=[-.15,1.32,-.72,.42,.03,1.78,.13];
+const grainBounds=home.map(p=>bounds(shift(local(p),0,0,grainUnit)));
+function pieceFace(i,path,cx,cy,sz,angle,flip){
+ const bb=grainBounds[i],c=colors[i],scale=sz/grainUnit;
+ g.save();g.clip(path);
+ g.translate(cx,cy);g.rotate(angle);g.scale(flip?-scale:scale,scale);
+ g.fillStyle=gradient(bb.x,bb.y,bb.w*.49,bb.h,[[0,tint(c,.24)],[.24,tint(c,.105)],[.69,c],[1,tint(c,-.145)]]);
+ g.fillRect(bb.x,bb.y,bb.w,bb.h);
+ texture(null,bb,grainAngles[i],.77,i+1);
+ g.restore();
+}
 function piece(i,p,state={}){
- const {raised,dim,active,mark,split,area,angle=0}=state;
- const bb=bounds(p),sz=Math.sqrt(Math.abs(p.reduce((s,[x,y],j)=>{const [u,v]=p[(j+1)%p.length];return s+x*v-y*u},0))/sizes[i]);
+ const {raised,dim,active,mark,split,area,angle=0,flip=false}=state;
+ const [cx,cy]=center(p),sz=Math.sqrt(Math.abs(p.reduce((s,[x,y],j)=>{const [u,v]=p[(j+1)%p.length];return s+x*v-y*u},0))/sizes[i]);
  const edge=clamp(sz*.019,1.15,5),gap=clamp(sz*.0075,.65,2.4),depth=split?clamp(sz*.043,2.5,8):gap*.82;
  const outer=inset(p,gap),path=polygon(outer),c=colors[i];
  g.save();g.lineJoin='round';g.lineCap='round';
@@ -643,12 +659,11 @@ function piece(i,p,state={}){
  if(raised||split)shadow(base,raised?'#00130dc2':'#190b05ab',raised?15:5,raised?5:1,raised?10:3,tint(c,-.57));
  else fill(base,tint(c,-.6));
  stroke(base,tint(c,-.62),1.4);
- fill(path,gradient(bb.x,bb.y,bb.w*.49,bb.h,[[0,tint(c,.24)],[.24,tint(c,.105)],[.69,c],[1,tint(c,-.145)]]));
- texture(path,bb,[-.15,1.32,-.72,.42,.03,1.78,.13][i]+angle,.77,i+1);
+ pieceFace(i,path,cx,cy,sz,angle,flip);
  const bevel=inset(p,gap+edge);
  for(let j=0;j<p.length;j++){
   const k=(j+1)%p.length,[x,y]=outer[j],[nx,ny]=outer[k],dx=nx-x,dy=ny-y;
-  const normal=Math.sign((bb.cx-x)*-dy+(bb.cy-y)*dx)||1;
+  const normal=Math.sign((cx-x)*-dy+(cy-y)*dx)||1;
   const light=normal*(-.62*dy+.79*dx)/hypot(dx,dy);
   const lip=polygon([outer[j],outer[k],bevel[k],bevel[j]]);
   fill(lip,light>0?'rgba(255,246,201,'+(.14+.48*light)+')':'rgba(42,12,2,'+(.11-.35*light)+')');
@@ -657,7 +672,6 @@ function piece(i,p,state={}){
  if(dim)fill(path,'#1e241daa');
  if(area)cutLines(i,p,sz);
  if(active)stroke(path,'#fff6bc',clamp(edge*1.05,2.3,4.5));
- const [cx,cy]=center(p);
  if(mark){
   const size=clamp(sz*.13,10,23);fill(circle(cx,cy,size),'#fff5c9');g.strokeStyle='#186149';g.lineWidth=size*.18;g.beginPath();g.moveTo(cx-size*.45,cy);g.lineTo(cx-size*.08,cy+size*.34);g.lineTo(cx+size*.47,cy-size*.36);g.stroke();
  }else if(options.numbers&&!area){
@@ -708,20 +722,17 @@ function drawLearn(now){
 function drawGame(now){
  const near=nearSlot();
  drawGoal(near);
- for(const [i,j,rot=0] of game.placed){
+ for(const [i,j,rot,flip] of game.placed){
    if(fx?.type==='snap'&&fx.id===i){
     const t=motion(now),end=L.goal[j],[x,y]=center(end);
     const p=shift(end,(fx.start[0]-x)*(1-t),(fx.start[1]-y)*(1-t));
-    piece(i,p,{raised:true,split:true,angle:rot*Math.PI/4});
-   }else piece(i,L.goal[j],{angle:rot*Math.PI/4});
+    piece(i,p,{raised:true,split:true,angle:rot*Math.PI/4,flip});
+   }else piece(i,L.goal[j],{angle:rot*Math.PI/4,flip});
  }
  for(const i of pieceOrder()){
    const state=stateOf(i),active=hand?.id===i;
    const raised=active&&!!(drag?.moved||spin?.moved||state.at||state.rot||state.flip);
-   g.save();
-   if(raised&&near!=null&&!fits(near))g.globalAlpha=.55;
-   piece(i,playPoly(i),{active,raised,split:true,angle:displayedTurn(i)*Math.PI/4});
-   g.restore();
+   piece(i,playPoly(i),{active,raised,split:true,angle:displayedTurn(i)*Math.PI/4,flip:state?.flip});
  }
  // 提示线始终画在木板上方。拖动中只描边，松手才允许落位。
  if(near!=null){
@@ -899,8 +910,8 @@ function trySnap(){
  if(!hand?.at||drag?.moved||spin)return false;
  const j=nearSlot();
  if(!fits(j))return false;
- const {id,rot}=hand,start=center(playPoly(id));
- loose.delete(id);game.placed.push([id,j,rot]);clearSelection();
+ const {id,rot,flip}=hand,start=center(playPoly(id));
+ loose.delete(id);game.placed.push([id,j,rot,flip]);clearSelection();
  if(complete()&&!game.stars.includes(game.level))game.stars.push(game.level);
  animate('snap',125,{id,start});tick(id,complete());save();refresh();return true;
 }
