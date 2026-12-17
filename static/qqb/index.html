@@ -425,9 +425,12 @@ function turnsNeeded(id,slot){
 }
 const storageKey='wood.tangram.v1',options={sound:true,numbers:false};
 const game={level:0,theme:0,outline:false,placed:[],stars:[]};
+// 桌上的木板用相对坐标保存，自己拼时所有板都可以再次移动。
+const loose=new Map();
+let freeResult={count:0,overlap:new Set(),outside:new Set()};
 const levelsFor=theme=>figures.map((_,i)=>i).filter(i=>!theme||figures[i].theme===theme);
 const nextLevel=()=>levelsFor(game.theme).find(i=>i>game.level);
-function save(){try{localStorage.setItem(storageKey,JSON.stringify({game,options}))}catch{}}
+function save(){try{localStorage.setItem(storageKey,JSON.stringify({game,options,loose:[...loose.values()]}))}catch{}}
 try{
  const s=JSON.parse(localStorage.getItem(storageKey));
  if(s){
@@ -445,16 +448,22 @@ try{
      if(matches(i,j,r,!flip)){game.placed.push([i,j,r,!flip]);break}
     }
    }
+   for(const b of s.loose||[]){
+    const {id,rot,flip,at}=b;
+    if(!Number.isInteger(id)||!home[id]||game.placed.some(([i])=>i===id))continue;
+    if(!Number.isInteger(rot)||typeof flip!=='boolean')continue;
+    if(at!==null&&(!Array.isArray(at)||at.length!==2||!at.every(Number.isFinite)))continue;
+    loose.set(id,{id,rot,flip,at});
+   }
   }
  }
 }catch{} // 本地文件存储被禁用时，在内存中继续。
 let playing=false,lesson='intro',selected=-1,group=-1,apart=false,question=0,found=[],reveal=false;
 let hand=null,drag=null,spin=null,tip=false,flash='',flashTimer=0,focusPiece=-1,fx=null,raf=0;
-// 未完成的木板可以暂放在桌面上，重新选中时接着调整。
-const loose=new Map();
 let width=0,height=0,ratio=1,L,grain=null,panelGrain=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const complete=()=>game.placed.length===7;
+const progress=()=>game.outline?freeResult.count:game.placed.length;
+const complete=()=>progress()===7;
 const placed=i=>game.placed.some(([a])=>a===i),filled=j=>game.placed.some(([,b])=>b===j);
 const remaining=()=>home.map((_,i)=>i).filter(i=>!placed(i));
 const targets=i=>home.map((_,j)=>j).filter(j=>!filled(j)&&compatible(i,j));
@@ -480,9 +489,10 @@ function playPoly(i){
  const [x,y]=at?[L.tx+at[0]*s,L.ty+at[1]*s]:center(L.split[i]);
  return shift(p,clamp(x,3-b.x*s,width-(b.x+b.w)*s-3),clamp(y,3-b.y*s,height-(b.y+b.h)*s-3),s);
 }
-// 吸附只看木板本身的质心和朝向，手指的位置不参与判定。
+const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
+// 只有跟着拼才查找预设的位置和方向。
 function nearSlot(){
- if(!hand?.at)return null;
+ if(game.outline||!hand?.at)return null;
  const c=center(playPoly(hand.id)),tolerance=clamp(L.scale*.20,9,24);
  return targets(hand.id).find(j=>dist(c,center(L.goal[j]))<=tolerance)??null;
 }
@@ -553,8 +563,111 @@ function layout(){
  placeButtons();positionTools();requestDraw();
 }
 function placeButtons(){if(!L)return;[...$('pieces').children].forEach((btn,i)=>{
-  const [x,y]=center(playing?playPoly(i):apart?L.split[i]:L.whole[i]);rect(btn.style,x-18,y-18,36,36);btn.disabled=playing&&placed(i);
+  const [x,y]=center(playing?playPoly(i):apart?L.split[i]:L.whole[i]);rect(btn.style,x-18,y-18,36,36);btn.disabled=playing&&(complete()||placed(i));
  })}
+
+// 自己拼使用以图案中心为原点的坐标，长度单位为小三角形的直角边。
+const cross=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x);
+const edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]);
+function signedArea(p){
+ let s=0;
+ for(let i=2;i<p.length;i++)s+=cross(p[0],p[i-1],p[i]);
+ return s/2;
+}
+// 同一直线上的边按端点分段。内缝两侧各有一条边，抵消后只剩可见的轮廓。
+function outerEdges(parts){
+ const lines=[];
+ for(const [a,b] of parts.flatMap(edges)){
+  const line=lines.find(([u,v])=>Math.abs(cross(u,v,a))<1e-7&&Math.abs(cross(u,v,b))<1e-7);
+  if(line)line.push(a,b);else lines.push([a,b]);
+ }
+ const result=[];
+ for(const line of lines){
+  const [a,b]=line,axis=Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?0:1,ends=[];
+  line.sort((p,q)=>p[axis]-q[axis]);
+  for(const p of line){
+   if(ends.length&&dist(ends[ends.length-1],p)<1e-7)ends.pop();else ends.push(p);
+  }
+  for(let i=0;i<ends.length;i+=2)result.push([ends[i],ends[i+1]]);
+ }
+ return result;
+}
+const silhouettes=figures.map(({parts})=>{
+ const {cx,cy}=bounds(parts.flat());
+ const regions=parts.map(p=>shift(p,-cx,-cy));
+ return {regions,border:outerEdges(regions)};
+});
+// 用凸多边形逐边裁剪。目标由互不重叠的区域组成，跨越任意条内缝都能计算覆盖面积。
+function sharedArea(poly,clip){
+ const sign=Math.sign(signedArea(clip));
+ for(let i=0;i<clip.length;i++){
+  const a=clip[i],b=clip[(i+1)%clip.length],out=[];
+  let p=poly[poly.length-1],d=sign*cross(a,b,p);
+  for(const q of poly){
+   const e=sign*cross(a,b,q);
+   if((d<0)!==(e<0)){
+    const t=d/(d-e);out.push([lerp(p[0],q[0],t),lerp(p[1],q[1],t)]);
+   }
+   if(e>=0)out.push(q);
+   p=q;d=e;
+  }
+  if(out.length<3)return 0;
+  poly=out;
+ }
+ return Math.abs(signedArea(poly));
+}
+const freePoly=({id,rot,flip,at})=>shift(pose(id,rot,flip),...at);
+const outsideArea=(p,id)=>Math.max(0,sizes[id]/2-silhouettes[game.level].regions.reduce((sum,q)=>sum+sharedArea(p,q),0));
+function checkOutline(){
+ const boards=[...loose.values()].filter(b=>b.at).map(b=>({id:b.id,p:freePoly(b)}));
+ const overlap=new Set(),outside=new Set();
+ let count=0;
+ for(const {id,p} of boards){
+  const off=outsideArea(p,id);
+  let covered=0;
+  for(const other of boards)if(other.id!==id)covered+=sharedArea(p,other.p);
+  // 七块板的总面积等于图案面积，全部在内且不重叠即铺满。只容许微小的触摸误差。
+  if(off+covered<=sizes[id]*.004)count++;
+  else if(covered>off)overlap.add(id);else outside.add(id);
+ }
+ return {count,overlap,outside};
+}
+// 仅在松手时对齐可见的边和角。每个近邻给出一个沿边法线的平移量，
+// 两条不同方向的约束相交就能贴合角点，不改变木板的朝向和正反面。
+function alignOutline(board){
+ const p=freePoly(board),others=[...loose.values()].filter(b=>b.id!==board.id&&b.at).map(freePoly);
+ const border=silhouettes[game.level].border.concat(others.flatMap(edges));
+ const reach=Math.min(.18,clamp(L.scale*.14,6,16)/L.scale),constraints=[],corners=[],slides=[];
+ function contact([x,y],[[a,b],[u,v]],sign){
+  const len=hypot(u-a,v-b),nx=(b-v)/len,ny=(u-a)/len;
+  const d=sign*((a-x)*nx+(b-y)*ny),along=(x-a)*ny-(y-b)*nx;
+  if(Math.abs(d)>reach||along< -reach||along>len+reach)return;
+  // 平移后接触点仍须在线段上，避免吸到一条边的延长线上。
+  const touches=(dx,dy)=>{const t=along+sign*(dx*ny-dy*nx);return t>=-1e-7&&t<=len+1e-7};
+  for(const [mx,my,e,otherTouches] of constraints){
+   const det=nx*my-ny*mx;
+   if(Math.abs(det)<1e-7)continue;
+   const dx=(d*my-e*ny)/det,dy=(nx*e-mx*d)/det;
+   if(hypot(dx,dy)<=reach&&touches(dx,dy)&&otherTouches(dx,dy))corners.push([dx,dy]);
+  }
+  constraints.push([nx,ny,d,touches]);
+  if(touches(0,0))slides.push([nx*d,ny*d]);
+ }
+ const sides=edges(p);
+ for(const edge of border){
+  for(const pt of p)contact(pt,edge,1);
+  for(const pt of edge)for(const side of sides)contact(pt,side,-1);
+ }
+ const nearest=([x,y],[a,b])=>x*x+y*y-a*a-b*b,seen=new Set();
+ for(const [dx,dy] of corners.sort(nearest).concat(slides.sort(nearest))){
+  const key=Math.round(dx*1e6)+','+Math.round(dy*1e6);
+  if(seen.has(key))continue;
+  seen.add(key);
+  const q=shift(p,dx,dy);
+  if(outsideArea(q,board.id)>1e-7||others.some(other=>sharedArea(q,other)>1e-7))continue;
+  board.at=[board.at[0]+dx,board.at[1]+dy];return;
+ }
+}
 
 // 所有材质在本地合成，木框和七块板的切口共用一组顶点。
 function gradient(x,y,w,h,stops){const a=g.createLinearGradient(x,y,x+w,y+h);for(const [p,c] of stops)a.addColorStop(p,c);return a}
@@ -613,7 +726,6 @@ function drawFrame(){
  g.save();g.clip(well);stroke(well,'#230d0690',s*.015);stroke(well,'#220a0244',s*.035);
  for(const p of L.whole){stroke(polygon(p),'#361703a8',s*.004);stroke(polygon(shift(p,0,.92)),'#ffcd8966',.85)}g.restore();
 }
-const whiteList = ["edui123.com", "edui.fun"];if (!whiteList.includes(window.location.hostname)) {window.location.href = "https://edui123.com";}
 function board(){
  const pad=Math.ceil(L.side*.14),sz=Math.ceil((L.side+2*pad)*ratio),key=[sz,L.side,ratio,!!grain].join('/');
  if(!panelGrain||panelGrain.key!==key){
@@ -699,7 +811,9 @@ function drawGoal(near){
  if(!game.outline){
    stroke(all,'#fff3c7',1.9);
  }
- if(hand){
+ if(game.outline&&tip){
+  fill(all,'#fff79e91');
+ }else if(!game.outline&&hand){
   const ids=targets(hand.id);
   for(const j of ids){
    const hot=near===j,show=tip&&j===(near??ids[0]);
@@ -733,6 +847,13 @@ function drawGame(now){
    const state=stateOf(i),active=hand?.id===i;
    const raised=active&&!!(drag?.moved||spin?.moved||state.at||state.rot||state.flip);
    piece(i,playPoly(i),{active,raised,split:true,angle:displayedTurn(i)*Math.PI/4,flip:state?.flip});
+ }
+ if(game.outline&&tip&&!drag&&!spin){
+   g.save();g.lineJoin='round';
+   for(const i of [...freeResult.overlap,...freeResult.outside]){
+    const q=polygon(playPoly(i));stroke(q,'#60260f',5);stroke(q,'#ffcf6c',3);
+   }
+   g.restore();
  }
  // 提示线始终画在木板上方。拖动中只描边，松手才允许落位。
  if(near!=null){
@@ -840,6 +961,16 @@ function drawTools(){
   if(prev&&$(prev))$(prev).focus({preventScroll:true});
  }
 }
+function outlineGuide(){
+ const id=hand?.id,{outside,overlap}=freeResult;
+ if(spin?.moved)return '围着木板中心转，松手停在最近的 45° 方向';
+ if(drag?.moved)return '沿着外边或旁边的木板拼，松手后还能调整';
+ if(overlap.has(id)||tip&&overlap.size)return '木板叠在一起了，试着把它们分开';
+ if(outside.has(id)||tip&&outside.size)return '有木板伸到轮廓外了，转一转或往里移';
+ if(tip)return freeResult.count?'看看亮起来的空位，哪块板能填进去？':'从尖角或长边开始，先试试大三角形';
+ if(hand?.at)return '这块放进来啦！还可以再移动、旋转或翻面';
+ return '用七块板铺满轮廓，不重叠，不留空';
+}
 function guide(){
  let s=flash;
  if(!s&&!playing){
@@ -850,6 +981,7 @@ function guide(){
   else s=apart?'点一块木板，看看它是什么形状':'点一点木板，认识它的形状';
  }else if(!s){
   if(complete())s='拼好啦！你用七块板拼出了'+figures[game.level].name+'！';
+  else if(game.outline)s=outlineGuide();
   else if(hand){
     const i=hand.id,near=nearSlot();
     if(spin?.moved)s='围着木板中心转，松手停在最近的 45° 方向';
@@ -872,7 +1004,7 @@ function refresh(relayout=false){
  if(!playing)renderLesson();
  else{
    $('stageName').textContent=String(game.level+1).padStart(2,'0')+' · '+figures[game.level].name;
-   $('score').textContent=game.placed.length+' / 7';
+   $('score').textContent=progress()+' / 7';
    $('difficulty').innerHTML=icon(game.outline?'rotate':'play')+(game.outline?'自己拼':'跟着拼')+icon('down');
  }
  drawTools();guide();if(relayout)layout();else{placeButtons();positionTools()}requestDraw();
@@ -906,13 +1038,28 @@ function rememberPiece(){
  loose.delete(hand.id);
  if(hand.at||hand.rot||hand.flip)loose.set(hand.id,hand);
 }
-function trySnap(){
+function awardStar(){if(!game.stars.includes(game.level))game.stars.push(game.level)}
+// 仅在木板落下、撤销或切换玩法时更新结果，拖动中不重新判关。
+function updateOutline(){
+ freeResult=checkOutline();
+ if(complete())awardStar();
+}
+function dropFree(align){
+ if(align)alignOutline(hand);
+ rememberPiece();updateOutline();
+ if(complete()){
+  const id=hand.id;clearSelection();animate('stars',1100);tick(id,true);
+ }
+ save();refresh();
+}
+function trySnap(align=true){
  if(!hand?.at||drag?.moved||spin)return false;
+ if(game.outline){dropFree(align);return true}
  const j=nearSlot();
  if(!fits(j))return false;
  const {id,rot,flip}=hand,start=center(playPoly(id));
  loose.delete(id);game.placed.push([id,j,rot,flip]);clearSelection();
- if(complete()&&!game.stars.includes(game.level))game.stars.push(game.level);
+ if(complete())awardStar();
  animate('snap',125,{id,start});tick(id,complete());save();refresh();return true;
 }
 function setPosition([x,y]){
@@ -921,10 +1068,10 @@ function setPosition([x,y]){
  const [cx,cy]=center(playPoly(hand.id));
  hand.at=[(cx-L.tx)/L.scale,(cy-L.ty)/L.scale];
 }
-function moveTo(p){
+function moveTo(p,align=true){
  if(!hand)return;
  clearMessage();setPosition(p);
- if(!trySnap()){rememberPiece();refresh()}
+ if(!trySnap(align)){rememberPiece();refresh()}
 }
 function turn(flip,turns=1){
  if(!hand)return;
@@ -996,7 +1143,7 @@ for(const k of ['pointercancel','lostpointercapture'])handle.addEventListener(k,
 handle.addEventListener('click',e=>{if(e.detail===0&&!drag&&!spin)turn(false)});
 function puzzleHint(){
  if(complete())return;
- if(!hand)choosePiece(remaining()[0]);
+ if(!game.outline&&!hand)choosePiece(remaining()[0]);
  tip=!tip;clearMessage();refresh();
 }
 function undo(){
@@ -1004,11 +1151,33 @@ function undo(){
  if(hand)loose.delete(hand.id);
  else if(loose.size)loose.delete([...loose.keys()].pop());
  else game.placed.pop();
- clearSelection();save();refresh();
+ clearSelection();if(game.outline)updateOutline();save();refresh();
+}
+// 切换玩法保留真实位置。进入自己拼时解锁全部木板，也兼容早期只保存位置编号的进度。
+function releaseGuided(){
+ const {regions}=silhouettes[game.level];
+ for(const [id,j,rot,flip] of game.placed)loose.set(id,{id,rot,flip,at:center(regions[j])});
+ game.placed=[];updateOutline();
+}
+function setOutline(outline){
+ if(game.outline===outline)return;
+ clearSelection();game.outline=outline;
+ if(outline)releaseGuided();
+ else{
+  const {regions}=silhouettes[game.level];
+  for(const [id,{at,rot,flip}] of loose){
+   if(!at)continue;
+   const j=targets(id).find(k=>dist(at,center(regions[k]))<.02&&matches(id,k,rot,flip));
+   if(j!=null){game.placed.push([id,j,rot,flip]);loose.delete(id)}
+  }
+ }
+ save();refresh(true);
 }
 function changeLevel(level,theme=game.theme){
  if(!figures[level])return;
- closeSheet();clearSelection();loose.clear();game.level=level;game.theme=theme;game.placed=[];save();refresh(true);
+ closeSheet();clearSelection();loose.clear();game.level=level;game.theme=theme;game.placed=[];
+ if(game.outline)updateOutline();
+ save();refresh(true);
 }
 // 弹窗内提供低频操作，已完成的关卡用星星标记。
 const action=(a,s,faint=false)=>'<button class="cta '+(faint?'secondary':'')+'" data-act="'+a+'">'+s+'</button>';
@@ -1038,7 +1207,7 @@ function sheet(type){
   html='<nav id="themeChoices" aria-label="按主题选关">'+themes.map((name,i)=>'<button data-theme="'+i+'" aria-pressed="'+(i===galleryTheme)+'">'+name+'</button>').join('')+'</nav><div class="gallery-grid" id="levels"></div>';
  }else if(type==='difficulty'){
   h='选择玩法';ic='play';
-  html=[['跟着拼','看分割线，自己旋转、翻面和移动。'],['自己拼','只看外轮廓，挑战自己找出每块板的位置。']].map(([label,desc],i)=>'<button class="mode" data-mode="'+i+'" aria-pressed="'+(game.outline===!!i)+'"><span><b>'+label+'</b><small>'+desc+'</small></span>'+icon('ok')+'</button>').join('')+'<p>切换玩法会保留已经拼好的木板。</p>';
+  html=[['跟着拼','看分割线，自己旋转、翻面和移动。'],['自己拼','只看外轮廓。怎么拼都行，铺满又不重叠就过关。']].map(([label,desc],i)=>'<button class="mode" data-mode="'+i+'" aria-pressed="'+(game.outline===!!i)+'"><span><b>'+label+'</b><small>'+desc+'</small></span>'+icon('ok')+'</button>').join('')+'<p>切换玩法会保留已经拼好的木板。</p>';
  }else if(type==='reset'){
   ic='reset';h=pendingLevel==null?'要重新开始吗？':'换个图案吗？';
   html='<p>移动过的木板都会回到木框里。</p>'+actions(action('close','继续拼',true),action('confirm',pendingLevel==null?'重新开始':'换个图案'));
@@ -1068,11 +1237,11 @@ document.addEventListener('click',e=>{
  if(theme!=null){galleryTheme=+theme;fillGallery();return}
  if(id!=null){if(e.detail===0)activate(+id);return}
  if(setting==='lines'){
-  game.outline=!game.outline;b.setAttribute('aria-checked',!game.outline);save();refresh(true);return;
+  setOutline(!game.outline);b.setAttribute('aria-checked',!game.outline);return;
  }
  if(setting){options[setting]=!options[setting];b.setAttribute('aria-checked',options[setting]);if(setting==='sound'&&options.sound){unlock();tick()}save();requestDraw();return}
  if(cat!=null){clearSelection();group=+cat;refresh();return}
- if(mode!=null){game.outline=mode==='1';closeSheet();save();refresh(true);return}
+ if(mode!=null){closeSheet();setOutline(mode==='1');return}
  if(level!=null){
   if(+level===game.level){game.theme=galleryTheme;closeSheet();save();refresh();return}
   if(hasProgress()&&!complete()){pendingLevel=+level;sheet('reset');return}
@@ -1085,6 +1254,7 @@ panel.addEventListener('click',e=>{if(e.target===panel){const b=panel.getBoundin
 // 用多边形命中测试，避免小三角形的外接矩形挡住旁边的板。
 function point(ev){const b=field.getBoundingClientRect();return [ev.clientX-b.left,ev.clientY-b.top]}
 function hit(pt){
+ if(playing&&complete())return -1;
  const order=playing?pieceOrder().reverse():home.keys();
  let best=-1,near=clamp(L.side*.032,8,18);
  for(const i of order){
@@ -1105,7 +1275,9 @@ function finishDrag(allowSnap){
  if(field.hasPointerCapture(pointer))field.releasePointerCapture(pointer);
  field.classList.remove('dragging');field.style.cursor='';
  // 中断时保留最后的位置，只有正常松手才判断吸附。
- if(moved&&(!allowSnap||!trySnap()))refresh();
+ if(!moved)return;
+ if(game.outline)dropFree(allowSnap);
+ else if(!allowSnap||!trySnap())refresh();
 }
 function cancel(){endSpin(false);finishDrag(false)}
 field.addEventListener('pointerdown',e=>{
@@ -1175,13 +1347,14 @@ document.addEventListener('keydown',e=>{
  else if(['arrowleft','arrowright','arrowup','arrowdown'].includes(k)){
   e.preventDefault();
   const [x,y]=center(playPoly(hand.id)),step=e.shiftKey?2:clamp(L.scale*.18,8,24);
-  moveTo([x+step*((k==='arrowright')-(k==='arrowleft')),y+step*((k==='arrowdown')-(k==='arrowup'))]);
+  moveTo([x+step*((k==='arrowright')-(k==='arrowleft')),y+step*((k==='arrowdown')-(k==='arrowup'))],false);
  }else if(k==='enter'&&(!e.target.closest('button')||e.target.closest('#pieces'))){e.preventDefault();trySnap()}
 });
 if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true;
 for(const ev of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(ev,()=>{fullIcon();layout()});
 window.addEventListener('resize',()=>{cancel();layout()});
 if('ResizeObserver' in window)new ResizeObserver(layout).observe(field);
+if(game.outline)releaseGuided();
 if(wood.complete&&wood.naturalWidth)loadWood();else wood.addEventListener('load',loadWood,{once:true});
 refresh(true);
 
